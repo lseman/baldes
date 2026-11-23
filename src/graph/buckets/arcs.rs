@@ -98,8 +98,11 @@ impl BucketGraph {
                 .get(r)
                 .is_some_and(|&slot| g.resource_has_time_windows(slot))
             {
-                q[r] =
-                    crate::labeling::extend_resource(g, a, self.resource_slots[r], q[r], forward)?;
+                let slot = self.resource_slots[r];
+                q[r] = crate::labeling::extend_resource(g, a, slot, q[r], forward)?;
+                if !forward && self.tightened_arrival_upper && a.tail != g.source {
+                    q[r] = q[r].min(self.upper[tail][r]);
+                }
                 continue;
             }
             if forward {

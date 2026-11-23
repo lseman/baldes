@@ -6,7 +6,11 @@ impl CoupledKernel {
         let mut selection = StateValues::from_slice(&self.selection_initial);
         for (domain, memory) in selection.iter_mut().zip(&self.selection_memory) {
             if let Some(memory) = memory {
-                *domain = memory.root(forward);
+                *domain = memory.root(if forward {
+                    self.route_domains.source
+                } else {
+                    self.route_domains.sink
+                });
             }
         }
         Box::new(CoupledLabelState {
@@ -53,7 +57,7 @@ impl CoupledKernel {
                 && self.paired_objective_is_only_charge()
                 && self.cost_scale == 1.
                 && self.pricing_activities.is_empty()
-                && self.slope_paired[0].uses_unscaled_final_value(),
+                && self.slope_paired[0].has_costs(),
             accounting: Some(accounting::ScalarCosts::default()),
             plugins: self.plugins.iter().map(|p| p.0.root(forward)).collect(),
             fronts: self
@@ -214,7 +218,8 @@ impl CoupledKernel {
                 return Ok(None);
             }
             if let Some(relaxed) = memory {
-                let Some(next) = relaxed.enter(kept, arc, forward) else {
+                let (tail, head) = self.route_domains.endpoints[arc];
+                let Some(next) = relaxed.enter(kept, if forward { head } else { tail }) else {
                     return Ok(None);
                 };
                 kept = next;
@@ -330,19 +335,18 @@ impl CoupledKernel {
                 .backward
                 .as_ref()
                 .ok_or_else(|| invalid("nonfinite coupled resource arithmetic"))?;
-            let matrix = &transition.matrix;
             let offsets = &transition.offsets;
             let mut coefficients = StateValues::<f64, 4>::from_slice(&transition.coefficients);
             let mut constant = transition.constant;
-            let mut bounds_out = transition.bounds.clone();
+            let arc_bounds = transition.entry_bounds();
+            let mut bounds_out = Vec::with_capacity(arc_bounds.len() + old.bounds.len());
+            bounds_out.extend(arc_bounds.cloned());
             // Prepend this arc to the suffix: transform every entry condition
             // and its cost function through the arc's triangular affine map.
             for bound in &old.bounds {
                 let mut row = StateValues::<f64, 4>::filled(n, 0.);
-                for (j, value) in row.iter_mut().enumerate() {
-                    for (i, entry) in matrix.iter().enumerate() {
-                        *value = finite(*value + finite(bound.coefficients[i] * entry[j])?)?;
-                    }
+                if !self.transitions.deferred {
+                    transition.add_suffix_coefficients(&mut row, &bound.coefficients)?;
                 }
                 bounds_out.push(AffineBound {
                     coefficients: row,
@@ -350,17 +354,7 @@ impl CoupledKernel {
                     bounds: bound.bounds,
                 });
             }
-            if self.transitions.deferred {
-                for (value, &previous) in coefficients.iter_mut().zip(&old.coefficients) {
-                    *value = finite(*value + previous)?;
-                }
-            } else {
-                for (j, value) in coefficients.iter_mut().enumerate() {
-                    for (i, entry) in matrix.iter().enumerate() {
-                        *value = finite(*value + finite(old.coefficients[i] * entry[j])?)?;
-                    }
-                }
-            }
+            transition.add_suffix_coefficients(&mut coefficients, &old.coefficients)?;
             constant = finite(constant + finite(old.constant + dot(&old.coefficients, offsets)?)?)?;
             let new_cost = finite(constant + dot(&coefficients, &self.initial)?)?;
             let state_costs = self.transitions.arcs[arc]

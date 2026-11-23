@@ -16,6 +16,61 @@ impl CoupledLabelState {
 }
 
 impl CoupledKernel {
+    fn prepare_pricing_activity<const D: usize>(
+        &self,
+        graph: &Graph<D>,
+        resource: usize,
+        coefficient: f64,
+    ) -> Result<Self> {
+        if let Ok(index) = self
+            .pricing_adjustments
+            .binary_search_by_key(&resource, |&(r, _)| r)
+        {
+            let mut activity = self.pricing_activities[index].clone();
+            if activity.cost_scale != coefficient {
+                activity.cost_scale = coefficient;
+                activity.transitions = PreparedTransitions::new(
+                    &activity.definitions,
+                    &activity.slots,
+                    activity.initial.len(),
+                    activity.arc_count,
+                    coefficient,
+                    &activity.objective_coefficients,
+                );
+            }
+            // Bounds depend on the physical graph and descriptor. Pricing
+            // coefficients and reduced arc costs can change independently.
+            if graph.activity_bounds_revision == Some(graph.revision) {
+                activity.identity = std::sync::Arc::new(());
+            } else {
+                activity.refresh_bounds(graph);
+            }
+            activity.machine_identity = std::sync::Arc::new(());
+            return Ok(activity);
+        }
+        let mut definition = self.definitions[resource].clone();
+        match &mut definition {
+            CoupledResource::CustomResource {
+                forward_bound,
+                backward_bound,
+                ..
+            } => {
+                *forward_bound = None;
+                *backward_bound = None;
+            }
+            CoupledResource::CumulativeCost {
+                sink_upper,
+                source_upper,
+                ..
+            } => {
+                *sink_upper = None;
+                *source_upper = None;
+            }
+            _ => unreachable!("validated pricing activity"),
+        }
+        Self::prepare_scaled(graph, vec![definition].into(), coefficient)
+    }
+
     /// Original resource charge plus explicit pricing-only activity adjustments.
     /// Unlike `replay`, this value is not the original model objective.
     pub fn replay_pricing(&self, arcs: &[usize]) -> Result<Option<f64>> {
@@ -100,15 +155,7 @@ impl CoupledKernel {
         work: &mut usize,
         deadline: Option<std::time::Instant>,
     ) -> Option<(bool, [f64; 2])> {
-        let mut raw;
-        let kernel = if self.paired_associated_costs.is_empty() {
-            self
-        } else {
-            raw = self.clone();
-            raw.paired_associated_costs = Default::default();
-            &raw
-        };
-        let (valid, mut cost) = kernel.certify_with_budget(arcs, work, deadline)?;
+        let (valid, mut cost) = self.certify_with_paired_coefficient(arcs, work, deadline, 1.)?;
         if !valid {
             return Some((false, [0.; 2]));
         }
@@ -156,11 +203,12 @@ impl<const D: usize> Graph<D> {
                 Err(invalid("pricing activity requires coupled resources"))
             };
         };
-        let mut ordered = adjustments.to_vec();
-        ordered.sort_by_key(|&(resource, _)| resource);
-        let mut resources = Vec::with_capacity(ordered.len());
+        let mut ordered = std::borrow::Cow::Borrowed(adjustments);
+        if !adjustments.is_sorted_by_key(|&(resource, _)| resource) {
+            ordered.to_mut().sort_by_key(|&(resource, _)| resource);
+        }
         let mut previous = None;
-        for &(resource, coefficient) in &ordered {
+        for &(resource, coefficient) in ordered.iter() {
             if previous == Some(resource) || !coefficient.is_finite() {
                 return Err(invalid("invalid or duplicate pricing activity"));
             }
@@ -169,59 +217,41 @@ impl<const D: usize> Graph<D> {
                 .definitions
                 .get(resource)
                 .ok_or_else(|| invalid("unknown pricing activity descriptor"))?;
-            let definition = match definition {
-                CoupledResource::CustomResource {
-                    increments,
-                    weights,
-                    ..
-                } => CoupledResource::CustomResource {
-                    increments: increments.clone(),
-                    weights: weights.clone(),
-                    forward_bound: None,
-                    backward_bound: None,
-                },
-                CoupledResource::CumulativeCost {
-                    initial,
-                    increments,
-                    weights,
-                    ..
-                } => CoupledResource::CumulativeCost {
-                    initial: *initial,
-                    increments: increments.clone(),
-                    weights: weights.clone(),
-                    sink_upper: None,
-                    source_upper: None,
-                },
-                _ => {
-                    return Err(invalid(
-                        "pricing activity requires a deterministic accumulated resource",
-                    ))
-                }
-            };
-            if coefficient == 0. {
-                continue;
+            if !matches!(
+                definition,
+                CoupledResource::CustomResource { .. } | CoupledResource::CumulativeCost { .. }
+            ) {
+                return Err(invalid(
+                    "pricing activity requires a deterministic accumulated resource",
+                ));
             }
-            let mut activity = CoupledKernel::prepare(self, &[definition])?;
-            activity.cost_scale = coefficient;
-            activity.transitions = PreparedTransitions::new(
-                &activity.definitions,
-                &activity.slots,
-                activity.initial.len(),
-                activity.arc_count,
-                coefficient,
-                &activity.objective_coefficients,
-            );
-            resources.push(activity);
+            // Installed quantities are immutable. An unchecked arc edit can
+            // change their required length, including on an otherwise identical update.
+            if coefficient != 0. && original.arc_count != self.arcs.len() {
+                definition.validate(self, resource, &original.definitions)?;
+            }
         }
-        ordered.retain(|(_, coefficient)| *coefficient != 0.);
-        if original.pricing_adjustments.as_ref() == ordered {
+        let active = ordered.iter().filter(|(_, coefficient)| *coefficient != 0.);
+        if active.clone().eq(original.pricing_adjustments.iter()) {
             return Ok(());
         }
-        let mut kernel = original.clone();
+
+        let activities = active
+            .map(|&(resource, coefficient)| {
+                original.prepare_pricing_activity(self, resource, coefficient)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut ordered = ordered.into_owned();
+        ordered.retain(|(_, coefficient)| *coefficient != 0.);
+        let kernel = self
+            .edit()
+            .coupled
+            .as_deref_mut()
+            .expect("installed coupled kernel");
         kernel.identity = std::sync::Arc::new(());
         kernel.pricing_adjustments = ordered.into();
-        kernel.pricing_activities = resources.into();
-        self.edit().coupled = Some(Box::new(kernel));
+        kernel.pricing_activities = activities.into();
+        self.activity_bounds_revision = Some(self.revision);
         Ok(())
     }
 

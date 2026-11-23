@@ -141,14 +141,9 @@ pub(super) fn run<const D: usize>(
         if current.state.preprocessing.propagation.infeasible {
             break;
         }
-        let mut values: Vec<_> = current
-            .state
-            .master_variables
-            .iter()
-            .map(|v| (v.id, 0.))
-            .collect();
-        let routes = current.state.fixed_routes.clone();
-        if let Some(objective) = validate_routes(&current.state, &routes, &mut values)? {
+        let mut routes = current.state.fixed_routes.clone();
+        let mut values = witness::route_master_values(&current.state, &routes);
+        if let Some(objective) = validate_routes(&current.state, &mut routes, &mut values)? {
             if objective < result.incumbent {
                 result.incumbent = objective;
                 result.routes = routes;

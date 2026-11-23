@@ -2,61 +2,13 @@
 use super::super::*;
 
 impl<const D: usize> Solver<D> {
-    pub fn accumulated_resource_branches(&self) -> &[restrictions::AccumulatedResourceBranch] {
-        &self.accumulated_branches
-    }
-    /// Install a head-resource window in the physical graph. The existing
-    /// forward/backward extension, joins, replay and enumeration enforce it.
-    pub fn add_accumulated_resource_branch(
-        &mut self,
-        constraint: restrictions::AccumulatedResourceBranch,
-    ) -> Result<usize> {
-        let window = constraint.window(&self.graph)?;
-        let original = self.graph.arc_mut(constraint.arc)?.bounds[constraint.resource];
-        let position = self
-            .graph
-            .arcs
-            .iter()
-            .position(|a| a.id == constraint.arc)
-            .unwrap();
-        let forbidden = self.forbidden_arcs.get(position).copied().unwrap_or(false);
-        self.accumulated_original_bounds.push((
-            constraint.arc,
-            constraint.resource,
-            original,
-            forbidden,
-        ));
-        if let Some(window) = window {
-            self.graph.arc_mut(constraint.arc)?.bounds[constraint.resource] = Some(window);
-        } else {
-            self.forbidden_arcs.resize(self.graph.arcs.len(), false);
-            self.forbidden_arcs[position] = true;
-        }
-        let id = self.accumulated_branches.len();
-        self.accumulated_branches.push(constraint);
-        self.restore_arcs();
-        Ok(id)
-    }
-    pub fn clear_accumulated_resource_branches(&mut self) -> Result<()> {
-        for &(arc, resource, window, forbidden) in self.accumulated_original_bounds.iter().rev() {
-            self.graph.arc_mut(arc)?.bounds[resource] = window;
-            if let Some(position) = self.graph.arcs.iter().position(|a| a.id == arc) {
-                if let Some(flag) = self.forbidden_arcs.get_mut(position) {
-                    *flag = forbidden;
-                }
-            }
-        }
-        self.accumulated_original_bounds.clear();
-        self.accumulated_branches.clear();
-        self.restore_arcs();
-        Ok(())
-    }
     pub fn ryan_foster_constraints(&self) -> &[restrictions::RyanFosterConstraint] {
         &self.ryan_foster
     }
     /// Install original arcs fixed to zero at this node. Indices address
     /// `graph.arcs`, not physical IDs. Descendants inherit the restriction.
-    /// Replacing it with a weaker domain discards the restricted enumeration.
+    /// Active resource branches also apply. Replacing the combined domain
+    /// with a weaker one discards the restricted enumeration.
     pub fn set_forbidden_arcs(&mut self, arcs: Vec<usize>) -> Result<()> {
         let mut next = vec![false; self.graph.arcs.len()];
         for a in arcs {
@@ -64,6 +16,7 @@ impl<const D: usize> Solver<D> {
                 .get_mut(a)
                 .ok_or_else(|| invalid("forbidden arc index"))? = true;
         }
+        self.resource_branches.overlay(&self.graph, &mut next)?;
         if next == self.forbidden_arcs {
             return Ok(());
         }

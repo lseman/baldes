@@ -316,25 +316,7 @@ impl CoupledKernel {
         {
             return None;
         }
-        if self.has_negative_paired_objectives() {
-            self.check_state(a).ok()?;
-            self.check_state(b).ok()?;
-            // A signed front alone does not identify the selected source
-            // control used by its terminal charge. Keep even identical
-            // unselected states unknown; path-level pricing/certification
-            // supplies that control separately.
-            if a == b {
-                return None;
-            }
-            // Signed paired fronts compare only when their directed coverage
-            // proofs succeed and every other continuation/accounting
-            // component is identical. The hot label key checks current cost.
-            // Native tolerance is never used as a proof rule.
-            return None;
-        }
-        if (self.weighted_objective && (forward || !self.nonnegative_paired_weights_only))
-            || !self.pricing_activities.is_empty()
-        {
+        if self.weighted_objective || !self.pricing_activities.is_empty() {
             // Until a joint component proof is available, only identical
             // coupled/pricing states may dominate. A base-resource penalty
             // alone cannot pay for a signed activity adjustment.
@@ -637,7 +619,7 @@ impl CoupledKernel {
                     return None;
                 };
                 if prepared.has_costs() {
-                    let scale = self.cost_scale * prepared.objective_coefficient;
+                    let scale = self.cost_scale;
                     if !scale.is_finite() || scale < 0. {
                         return None;
                     }

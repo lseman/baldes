@@ -60,6 +60,7 @@ impl CoupledKernel {
         path: &[usize],
         work: &mut usize,
         deadline: Option<Instant>,
+        coefficient: f64,
     ) -> Option<(bool, [f64; 2])> {
         debit(work, self.definitions.len(), deadline)?;
         if self.slope_paired.is_empty() {
@@ -68,7 +69,7 @@ impl CoupledKernel {
         if !self.machine_paired_join_complete() {
             return None;
         }
-        let joined = self.joined_machine_path_bounds(path, work, deadline)?;
+        let joined = self.joined_machine_path_bounds(path, work, deadline, coefficient)?;
         if deadline.is_some_and(|end| Instant::now() >= end) {
             return None;
         }

@@ -84,6 +84,106 @@ fn waiting_synchronizes_and_counts_reward_once() {
     }
 }
 #[test]
+fn route_only_seed_recovers_the_served_reward_and_joint_start() {
+    let networks = vec![network(7, 0., 9., 1.), network(42, 5., 10., 1.)];
+    let routes: Vec<_> = networks
+        .iter()
+        .map(|n| model::FixedRoute {
+            quantity: 1.,
+            route: model::NetworkRoute {
+                network: n.id,
+                route: n.graph.elementary_route(&[0, 1]).unwrap().unwrap(),
+            },
+        })
+        .collect();
+    let problem = Problem {
+        rows: vec![],
+        networks,
+    };
+    let services = vec![service(&[(7, 1), (42, 1)])];
+    let mut opts = options(services.clone());
+    opts.initial_solution = Some((-1., routes.clone()));
+    let result = baldes::master::tree::solve(problem.clone(), opts).unwrap();
+    assert_eq!(result.incumbent, -1.);
+    assert_eq!(result.master_values, vec![(0, 1.)]);
+    assert!(result
+        .routes
+        .iter()
+        .all(|r| r.route.route.resource_profile[1][0] == 5.));
+
+    let root = model::solve(problem, options(services).node).unwrap();
+    let child = root.snapshot.with_synchronized_start(17, 6, 9).unwrap();
+    let mut opts = options(vec![]);
+    opts.initial_solution = Some((-1., routes.clone()));
+    let result = child.solve_tree(opts).unwrap();
+    assert_eq!(result.incumbent, -1.);
+    assert!(result
+        .routes
+        .iter()
+        .all(|r| r.route.route.resource_profile[1][0] == 6.));
+    let mut partial = options(vec![]);
+    partial.initial_solution = Some((-1., vec![routes[0].clone()]));
+    assert!(child.solve_tree(partial).is_err());
+}
+
+#[test]
+fn bypassing_an_unused_service_member_preserves_coupled_arc_positions() {
+    let mut bypass = network(99, 0., 2., 1.);
+    bypass.multiplicity.lower = 1.;
+    let direct = bypass.graph.add_arc(0, 2, 0.).unwrap();
+    bypass.arc_entries.push(vec![]);
+    bypass
+        .graph
+        .set_coupled_resources(&[baldes::graph::coupled::CoupledResource::Selection {
+            initial: 1,
+            allowed: vec![1, 0, 1],
+            vertices: vec![],
+            relaxed: false,
+        }])
+        .unwrap();
+    let networks = vec![network(7, 5., 10., 1.), network(42, 5., 10., 1.), bypass];
+    let routes: Vec<_> = networks
+        .iter()
+        .map(|n| model::FixedRoute {
+            quantity: 1.,
+            route: model::NetworkRoute {
+                network: n.id,
+                route: n
+                    .graph
+                    .elementary_route(if n.id == 99 {
+                        std::slice::from_ref(&direct)
+                    } else {
+                        &[0, 1]
+                    })
+                    .unwrap()
+                    .unwrap(),
+            },
+        })
+        .collect();
+    let services = vec![service(&[(7, 1), (42, 1), (99, 1)])];
+    let problem = Problem {
+        rows: vec![],
+        networks,
+    };
+    let mut opts = options(services.clone());
+    opts.initial_solution = Some((-1., routes.clone()));
+    let result = baldes::master::tree::solve(problem.clone(), opts).unwrap();
+    assert_eq!(result.incumbent, -1.);
+    let root = model::solve(problem, options(services).node).unwrap();
+    let child = root.snapshot.with_synchronized_start(17, 5, 8).unwrap();
+    let mut opts = options(vec![]);
+    opts.initial_solution = Some((-1., routes));
+    let result = child.solve_tree(opts).unwrap();
+    assert_eq!(result.incumbent, -1.);
+    let used = result
+        .routes
+        .iter()
+        .find(|r| r.route.network == 99)
+        .unwrap();
+    assert_eq!(used.route.route.arcs, [direct]);
+}
+
+#[test]
 fn disjoint_vehicle_windows_cannot_be_served() {
     let result = solve(
         vec![network(7, 0., 4., 1.), network(42, 6., 10., 1.)],

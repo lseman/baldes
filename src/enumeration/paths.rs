@@ -699,13 +699,6 @@ impl PathStorage {
         if expired() {
             return Err(crate::incomplete("enumeration time limit exceeded"));
         }
-        if g.coupled_kernel()
-            .is_some_and(|kernel| kernel.has_negative_paired_objectives())
-        {
-            return Err(crate::incomplete(
-                "negative paired objectives require source-control master pricing",
-            ));
-        }
         if cutoff.is_nan() {
             return Err(invalid("invalid enumeration inspection cutoff"));
         }

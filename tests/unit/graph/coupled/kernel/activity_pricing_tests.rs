@@ -131,6 +131,8 @@ fn rejected_updates_are_atomic_and_forks_keep_independent_adjustments() {
     for adjustments in [
         vec![(1, 0.), (1, 1.)],
         vec![(0, 1.)],
+        vec![(0, -0.), (1, -2.)],
+        vec![(9, 0.), (1, -2.)],
         vec![(9, 1.)],
         vec![(1, f64::NAN)],
     ] {
@@ -145,6 +147,83 @@ fn rejected_updates_are_atomic_and_forks_keep_independent_adjustments() {
     );
     assert_eq!(child.coupled_pricing_path_cost(&[0, 1]).unwrap(), Some(11.));
     assert_eq!(graph.coupled_path_cost(&[0, 1]).unwrap(), Some(11.));
+}
+
+#[test]
+fn partial_updates_match_fresh_pricing_after_a_route_domain_change() {
+    let mut base = model();
+    base.edit().elementary = false;
+    let mut definitions = base.coupled_kernel().unwrap().definitions().to_vec();
+    definitions.push(CoupledResource::CumulativeCost {
+        initial: -0.5,
+        increments: vec![2., -1., 3., 0.5],
+        weights: vec![-0.25, 3., 0., -1.],
+        sink_upper: Some(4.),
+        source_upper: Some(9.),
+    });
+    base.set_coupled_resources(&definitions).unwrap();
+    let mut graph = base.clone();
+    let original = [(2, -1.), (1, 0.5)];
+    graph.set_coupled_pricing_adjustments(&original).unwrap();
+    let id = graph.coupled_kernel().unwrap().identity.clone();
+    graph
+        .set_coupled_pricing_adjustments(&[(1, 0.5), (2, -1.)])
+        .unwrap();
+    assert!(std::sync::Arc::ptr_eq(
+        &id,
+        &graph.coupled_kernel().unwrap().identity
+    ));
+
+    let bounds = graph.coupled_kernel().unwrap().pricing_activities[1]
+        .route_domains
+        .clone();
+    graph.set_reduced_costs(&[-1., 2., -4., 3.]).unwrap();
+    graph
+        .set_coupled_pricing_adjustments(&[(1, 0.5), (2, 2.)])
+        .unwrap();
+    assert!(std::sync::Arc::ptr_eq(
+        &bounds,
+        &graph.coupled_kernel().unwrap().pricing_activities[1].route_domains
+    ));
+
+    let domain = crate::graph::RouteDomain::BoundedWalks { max_arcs: 2 };
+    graph.set_route_domain(domain).unwrap();
+    base.set_route_domain(domain).unwrap();
+    for updates in [
+        vec![(1, 0.5), (2, -2.)],
+        vec![(1, -0.), (2, -2.)],
+        original.to_vec(),
+    ] {
+        let mut fresh = base.clone();
+        fresh.set_coupled_pricing_adjustments(&updates).unwrap();
+        graph.set_coupled_pricing_adjustments(&updates).unwrap();
+        assert_eq!(graph.coupled_kernel(), fresh.coupled_kernel());
+        for path in [[0, 1], [2, 3]] {
+            assert_eq!(
+                graph.coupled_pricing_path_cost(&path).unwrap(),
+                fresh.coupled_pricing_path_cost(&path).unwrap()
+            );
+        }
+    }
+}
+
+#[test]
+fn unchanged_adjustment_detects_stale_arc_quantities_and_can_be_cleared() {
+    let mut graph = model();
+    graph.set_coupled_pricing_adjustments(&[(1, 2.)]).unwrap();
+    let id = graph.coupled_kernel().unwrap().identity.clone();
+    graph.add_arc(0, 3, 0.).unwrap();
+    assert!(graph.set_coupled_pricing_adjustments(&[(1, 2.)]).is_err());
+    assert!(std::sync::Arc::ptr_eq(
+        &id,
+        &graph.coupled_kernel().unwrap().identity
+    ));
+    graph.set_coupled_pricing_adjustments(&[(1, -0.)]).unwrap();
+    assert!(graph
+        .coupled_kernel()
+        .unwrap()
+        .pricing_activities
+        .is_empty());
 }
 
 #[cfg(feature = "clp")]

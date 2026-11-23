@@ -88,17 +88,6 @@ fn coalesce(routes: impl IntoIterator<Item = FixedRoute>) -> Vec<FixedRoute> {
     result
 }
 
-pub(super) fn retained_witness<const D: usize>(
-    node: &NodeSnapshot<D>,
-) -> Result<Option<IntegerWitness>> {
-    let Some(witness) = &node.state.pricing_witness else {
-        return Ok(None);
-    };
-    let mut values = witness.2.clone();
-    Ok(validate_routes(&node.state, &witness.1, &mut values)?
-        .map(|objective| (objective, witness.1.clone(), values)))
-}
-
 // The same private registry/backend/warm-start installation used by generated
 // seed columns. Semantic entries must be projected past retired physical rows.
 fn load<const D: usize>(node: &mut NodeSnapshot<D>, routes: &[FixedRoute]) -> Result<bool> {
@@ -280,7 +269,7 @@ pub(super) fn prepare<const D: usize>(
     witness.1 = coalesce(witness.1);
     // Original integrality remains authoritative for incumbent publication.
     if witness.1.iter().all(|route| route.quantity.fract() == 0.) {
-        if let Some(objective) = validate_routes(&child.state, &witness.1, &mut witness.2)? {
+        if let Some(objective) = validate_routes(&child.state, &mut witness.1, &mut witness.2)? {
             witness.0 = objective;
             if child
                 .state

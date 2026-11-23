@@ -374,7 +374,7 @@ fn collect_paths_with_clock_and_cost<'g, P, const D: usize>(
     let mut outgoing = Vec::new();
     reserve(&mut outgoing, n)?;
     outgoing.resize_with(n, Vec::new);
-    for (position, arc) in graph.arcs.iter().enumerate() {
+    for (position, arc) in graph.traversable_arcs() {
         outgoing[arc.tail]
             .try_reserve(1)
             .map_err(|_| PathDomainFailure::Allocation)?;

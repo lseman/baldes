@@ -269,6 +269,7 @@ fn global_recourse_envelope_covers_unseen_routes_and_nonmetric_savings() {
 }
 
 #[test]
+#[cfg(feature = "clp")]
 fn restocking_global_envelope_reaches_the_kernel_walk_bound() {
     let p = problem();
     let mut graph = Graph::<2>::new(4, 0).unwrap();

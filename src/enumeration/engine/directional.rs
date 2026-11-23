@@ -100,7 +100,7 @@ impl<const D: usize> Enumeration<D> {
             return Ok(result);
         }
         let depot_mask = crate::graph::symmetry::depot_mask(g);
-        if !consumption && grid.backward.buckets.is_empty() {
+        if !consumption && (grid.backward.buckets.is_empty() || g.has_ranged_equality_sink()) {
             return Self::run_forward_with_completion(
                 g, grid, controls, cuts, branching, completion,
             );
@@ -182,19 +182,9 @@ impl<const D: usize> Enumeration<D> {
                     .root_resource(r, direction)
                     .ok_or_else(|| invalid("enumeration root outside vertex windows"))?;
             }
-            if g.has_time_windows() && !direction {
-                let internal = grid.internal[vertex];
-                for (axis, &slot) in grid.resource_slots.iter().enumerate() {
-                    root.resources[slot] = g
-                        .project_resource(
-                            vertex,
-                            slot,
-                            g.vertices[vertex].bounds[slot],
-                            root.resources[slot].min(grid.upper[internal][axis]),
-                            false,
-                        )
-                        .ok_or_else(|| invalid("enumeration root outside effective windows"))?;
-                }
+            if !direction {
+                grid.restrict_backward_arrival(g, vertex, &mut root.resources)
+                    .ok_or_else(|| invalid("enumeration root outside effective windows"))?;
             }
             if !root.add_elements(&g.vertices[vertex].elements) {
                 return Err(invalid("invalid enumeration root elements"));
@@ -345,6 +335,13 @@ impl<const D: usize> Enumeration<D> {
                         continue;
                     };
                     next.resources = q;
+                    if !direction
+                        && grid
+                            .restrict_backward_arrival(g, next.vertex, &mut next.resources)
+                            .is_none()
+                    {
+                        continue;
+                    }
                     if let Some(c) = &cuts {
                         c.along_arc(&mut next, direction, arc.physical)?;
                     }

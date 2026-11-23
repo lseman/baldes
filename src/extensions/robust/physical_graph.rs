@@ -59,23 +59,16 @@ impl Problem {
     pub fn pricing_graph(&self, duals: &[f64], fleet_dual: f64, ng_size: usize) -> Result<Graph> {
         self.validate()?;
         let n = self.nodes.len();
-        let customers: Vec<usize> = (0..n).filter(|&v| v != self.depot).collect();
         let element = |c: usize| c - usize::from(c > self.depot);
         let memory = (0..=n)
             .map(|v| {
                 if v == self.depot || v == n {
                     return vec![];
                 }
-                let time = |c: usize| self.travel[v][c].map_or(f64::INFINITY, |t| t.time);
-                let mut near = customers.clone();
-                near.sort_by(|&a, &b| {
-                    (a != v)
-                        .cmp(&(b != v))
-                        .then(time(a).total_cmp(&time(b)))
-                        .then(a.cmp(&b))
-                });
-                near.truncate(ng_size.max(1));
-                near.into_iter().map(element).collect()
+                crate::graph::ng::nearest_elements(n - 1, ng_size.max(1), Some(element(v)), |id| {
+                    let customer = id + usize::from(id >= self.depot);
+                    self.travel[v][customer].map_or(f64::INFINITY, |travel| travel.time)
+                })
             })
             .collect::<Vec<_>>();
         self.pricing_graph_with_memory(duals, fleet_dual, &memory)
@@ -109,33 +102,39 @@ impl Problem {
         }
         let mut arcs = Vec::new();
         let root = self.initial_state();
+        let mut append = graph.arc_appender();
         for tail in 0..n {
+            // Necessary robust condition: the tail at its earliest start
+            // and least worst-case load, then this arc alone.
+            let node = &self.nodes[tail];
+            let mut from = root.clone();
+            from.start
+                .iter_mut()
+                .for_each(|s| *s = s.max(node.window.0));
+            for (g, load) in from.load.iter_mut().enumerate() {
+                *load = node.demand + if g > 0 { node.demand_deviation } else { 0. };
+            }
+
             for head in 0..n {
                 let Some(travel) = self.travel[tail][head] else {
                     continue;
                 };
-                if tail == head || (tail == self.depot && head == self.depot) {
+                if tail == head {
                     continue;
-                }
-                // Necessary robust condition: the tail at its earliest start
-                // and least worst-case load, then this arc alone.
-                let node = &self.nodes[tail];
-                let mut from = root.clone();
-                from.start
-                    .iter_mut()
-                    .for_each(|s| *s = s.max(node.window.0));
-                for (g, load) in from.load.iter_mut().enumerate() {
-                    *load = node.demand + if g > 0 { node.demand_deviation } else { 0. };
                 }
                 if self.extend(&from, tail, head).is_none() {
                     continue;
                 }
                 let to = if head == self.depot { sink } else { head };
-                let id = graph.add_arc(tail, to, travel.cost)?;
-                let arc = graph.arc_mut(id)?;
-                arc.reduced_cost =
+                let reduced_cost =
                     travel.cost - duals[head] - if tail == self.depot { fleet_dual } else { 0. };
-                arc.consumption = [node.service + travel.time, self.nodes[head].demand].into();
+                append.push(
+                    tail,
+                    to,
+                    travel.cost,
+                    reduced_cost,
+                    [node.service + travel.time, self.nodes[head].demand].into(),
+                )?;
                 arcs.push((tail, to));
             }
         }

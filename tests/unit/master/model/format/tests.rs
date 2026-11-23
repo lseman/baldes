@@ -177,3 +177,63 @@ fn scalar_and_array_pricing_inputs_compile_to_the_same_collection() {
         assert_eq!(output.master.lp, -2.);
     }
 }
+
+#[test]
+fn compiled_parallel_arcs_keep_their_resource_bounds_and_row_entries() {
+    let input = serde_json::json!({
+        "rows": [{"sense": "eq", "rhs": 1}],
+        "networks": [{
+            "id": 0, "vertices": 2, "multiplicity": [0, 1],
+            "resources": [{"kind": "disposable"}, {"kind": "equality"}],
+            "arcs": [
+                {"tail": 0, "head": 1, "cost": 3, "bounds": [null, [1, 2]],
+                 "consumption": [0, 1], "entries": [[0, 2]]},
+                {"tail": 0, "head": 1, "cost": 4}
+            ]
+        }]
+    });
+    let problem = Model::from_json(&input.to_string())
+        .unwrap()
+        .problem::<2>()
+        .unwrap();
+    let network = &problem.networks[0];
+    let arcs = &network.graph.arcs;
+    assert_eq!((arcs[0].id, arcs[1].id), (0, 1));
+    assert_eq!(arcs[0].consumption, [0., 1.]);
+    assert_eq!(arcs[1].consumption, [0., 0.]);
+    assert_eq!(arcs[0].bounds, [None, Some(Window::new(1., 2.).unwrap())]);
+    assert_eq!(arcs[1].bounds, [None, None]);
+    assert_eq!(network.arc_entries, [vec![(0, 2.)], vec![]]);
+}
+
+#[test]
+fn json_network_layouts_preserve_parallel_arcs_and_nullable_multiplicity() {
+    let network = r#"{"id":7,"vertices":2,"multiplicity":[0,null],"arcs":[{"tail":0,"head":1,"cost":1.25},{"tail":0,"head":1,"cost":-0.0}]}"#;
+    for text in [
+        network.to_owned(),
+        format!("  [{network}]"),
+        format!(r#"{{"networks":{network}}}"#),
+        format!(r#"{{"networks":[{network}]}}"#),
+    ] {
+        let model = Model::from_json(&text).unwrap();
+        assert_eq!(model.networks.len(), 1);
+        let n = &model.networks[0];
+        assert_eq!(n.id, 7);
+        assert_eq!(n.multiplicity, [0., f64::INFINITY]);
+        assert_eq!(n.arcs[0].cost, 1.25);
+        assert_eq!(n.arcs[1].cost.to_bits(), (-0.0_f64).to_bits());
+    }
+}
+
+#[test]
+fn json_duplicate_fields_use_the_last_value_even_when_the_first_is_invalid() {
+    let network = r#"{"id":null,"id":5,"vertices":2,"multiplicity":[0,1],"arcs":[]}"#;
+    for text in [
+        network.to_owned(),
+        format!(r#"{{"networks":null,"networks":[{network}]}}"#),
+    ] {
+        let model = Model::from_json(&text).unwrap();
+        assert_eq!(model.networks[0].id, 5);
+    }
+    assert!(Model::from_json(&format!(r#"{{"networks":[{network}],"networks":null}}"#)).is_err());
+}

@@ -36,8 +36,7 @@ impl<const D: usize> Solver<D> {
             round: controller::RoundState::default(),
             maximum_variable_id: None,
             dominance_mode: 0,
-            accumulated_branches: vec![],
-            accumulated_original_bounds: vec![],
+            resource_branches: Default::default(),
             ng_baseline: None,
             variable_costs: vec![],
             raw_arc_costs: None,
@@ -125,8 +124,7 @@ impl<const D: usize> Solver<D> {
             round: self.round.clone(),
             maximum_variable_id: self.maximum_variable_id,
             dominance_mode: self.dominance_mode,
-            accumulated_branches: self.accumulated_branches.clone(),
-            accumulated_original_bounds: self.accumulated_original_bounds.clone(),
+            resource_branches: self.resource_branches.clone(),
             ng_baseline: self.ng_baseline.clone(),
             // Raw validation calls price_phase directly: its arc objectives
             // are built from the parent's costs, so this vector is unused.

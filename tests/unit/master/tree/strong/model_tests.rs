@@ -513,7 +513,7 @@ fn strong_trials_retain_original_incumbents_and_only_completed_exact_bounds() {
         assert_eq!(
             super::tree_adapter::validate_routes(
                 &output.snapshot.state,
-                routes,
+                &mut routes.clone(),
                 &mut masters.clone()
             )
             .unwrap(),

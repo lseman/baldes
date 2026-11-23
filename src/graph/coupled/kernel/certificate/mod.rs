@@ -112,9 +112,13 @@ impl CoupledKernel {
             return None;
         }
         debit(work, 1, deadline)?;
-        let mut alternate = self.clone();
-        alternate.front_program_domain = true;
-        let (feasible, objective) = alternate.certify_with_budget(arcs, work, deadline)?;
+        let (feasible, objective) = if self.front_program_domain {
+            self.certify_with_budget(arcs, work, deadline)?
+        } else {
+            let mut alternate = self.clone();
+            alternate.front_program_domain = true;
+            alternate.certify_with_budget(arcs, work, deadline)?
+        };
         Some(super::FrontProgramCertificate {
             feasible,
             objective,
@@ -138,18 +142,19 @@ impl CoupledKernel {
         work: &mut usize,
         deadline: Option<Instant>,
     ) -> Option<(bool, [f64; 2])> {
+        let coefficient = self.paired_associated_cost.map_or(1., |(_, value)| value);
+        self.certify_with_paired_coefficient(arcs, work, deadline, coefficient)
+    }
+
+    pub(super) fn certify_with_paired_coefficient(
+        &self,
+        arcs: &[usize],
+        work: &mut usize,
+        deadline: Option<Instant>,
+        paired_coefficient: f64,
+    ) -> Option<(bool, [f64; 2])> {
         self.debit_replay(arcs, work, deadline)?;
-        if self.cost_scale != 0.
-            && self.definitions.iter().enumerate().any(|(r, definition)| {
-                self.objective_coefficients[r] < 0.
-                    && matches!(definition, CoupledResource::PairedFront { .. })
-            })
-        {
-            // An unspecified minimum-Gamma choice is not a lower objective
-            // bound when the model coefficient is negative.
-            return None;
-        }
-        let result = self.certify_inner(arcs, work, deadline);
+        let result = self.certify_inner(arcs, work, deadline, paired_coefficient);
         if deadline.is_some_and(|limit| Instant::now() >= limit) {
             None
         } else {
@@ -183,15 +188,7 @@ impl CoupledKernel {
             } => (*initial, increments, weights),
             _ => return None,
         };
-        let mut feasibility;
-        let proof = if self.has_negative_paired_objectives() && self.cost_scale != 0. {
-            feasibility = self.clone();
-            feasibility.suppress_costs();
-            &feasibility
-        } else {
-            self
-        };
-        let (feasible, _) = proof.certify_with_budget(arcs, work, deadline)?;
+        let (feasible, _) = self.certify_with_budget(arcs, work, deadline)?;
         if !feasible {
             return Some((false, [0.; 2]));
         }
@@ -255,6 +252,7 @@ impl CoupledKernel {
         arcs: &[usize],
         work: &mut usize,
         deadline: Option<Instant>,
+        paired_coefficient: f64,
     ) -> Option<(bool, [f64; 2])> {
         let mut plugin_objective = Interval::point(0.);
         for (r, definition) in self.definitions.iter().enumerate() {
@@ -314,7 +312,8 @@ impl CoupledKernel {
             lo: slope_cost[0],
             hi: slope_cost[1],
         })?;
-        let (valid, paired_cost) = self.certify_relations(arcs, work, deadline)?;
+        let (valid, paired_cost) =
+            self.certify_relations(arcs, work, deadline, paired_coefficient)?;
         if !valid {
             return Some((false, [0.; 2]));
         }

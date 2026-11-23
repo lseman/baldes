@@ -48,6 +48,7 @@ impl CoupledPlugin for CostPlugin {
     }
 }
 #[test]
+#[cfg(feature = "clp")]
 fn global_plugin_bounds_preserve_signed_coefficients_and_reject_bad_proofs() {
     let deadline = Instant::now() + std::time::Duration::from_secs(10);
     let g = graph(Some([3., 4.]), false);

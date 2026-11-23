@@ -82,11 +82,11 @@ fn local_search_runs_child_dives_and_retains_only_replayed_incumbents() {
         Instant::now() + Duration::from_secs(10),
     )
     .unwrap();
-    let (objective, routes, mut values) = result.incumbent.unwrap();
+    let (objective, mut routes, mut values) = result.incumbent.unwrap();
     assert_eq!(objective, 2.);
     assert!(result.nodes >= config.max_iterations);
     assert_eq!(
-        super::super::validate_routes(&root.snapshot.state, &routes, &mut values).unwrap(),
+        super::super::validate_routes(&root.snapshot.state, &mut routes, &mut values).unwrap(),
         Some(2.)
     );
     assert_eq!(root.snapshot.master.objective(), root.master.lp);

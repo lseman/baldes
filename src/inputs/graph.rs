@@ -34,36 +34,7 @@ impl Instance {
         for customer in 1..=n {
             graph.add_elementarity_set(&[customer])?;
         }
-        let mut add = |u: usize, v: usize| -> Result<()> {
-            let i = if u == sink { 0 } else { u };
-            let j = if v == sink { 0 } else { v };
-            let from = &self.customers[i];
-            let to = &self.customers[j];
-            let d = self.graph_distance(i, j, rounding);
-            let travel = if time_windows {
-                from.service * scale + d
-            } else {
-                0.
-            };
-            if (time_windows && from.ready * scale + travel > to.due * scale + 1e-6)
-                || (u != 0 && v != sink && from.demand + to.demand > self.capacity + 1e-6)
-            {
-                return Ok(());
-            }
-            let id = graph.add_arc(u, v, d / scale)?;
-            graph.arc_mut(id)?.consumption =
-                [travel, if v == sink { 0. } else { to.demand }].into();
-            Ok(())
-        };
-        for j in 1..=n {
-            add(0, j)?;
-            add(j, sink)?;
-            for k in 1..=n {
-                if j != k {
-                    add(j, k)?;
-                }
-            }
-        }
+        self.add_routing_arcs(&mut graph, rounding, time_windows)?;
         for v in 0..=sink {
             let i = if v == sink { 0 } else { v };
             let (ready, due) = if time_windows {
@@ -76,20 +47,13 @@ impl Instance {
             };
             graph.set_bounds(v, 0, ready, due)?;
             graph.set_bounds(v, 1, 0., self.capacity)?;
-            // Native initializeNGmemoriesFromDistanceMatrix: each customer
-            // remembers its ng_size nearest customers (itself included, ties by
-            // index); depots carry no element and so get no memory.
+            // Only customers have element IDs. Equal distances use customer order.
             if v == 0 || v == sink {
                 continue;
             }
-            let mut order: Vec<_> = (1..=n).collect();
-            order.sort_by(|&a, &b| {
-                self.distance(i, a, rounding)
-                    .total_cmp(&self.distance(i, b, rounding))
-                    .then(a.cmp(&b))
+            let elements = crate::graph::ng::nearest_elements(n, ng_size, None, |element| {
+                self.distance(i, element + 1, rounding)
             });
-            order.truncate(ng_size);
-            let elements: Vec<_> = order.into_iter().map(|customer| customer - 1).collect();
             graph.set_ng(v, &elements)?;
         }
         graph.edit().initial[0] = Some(if time_windows {
@@ -98,6 +62,52 @@ impl Instance {
             0.
         });
         Ok(graph)
+    }
+
+    fn add_routing_arcs(
+        &self,
+        graph: &mut Graph,
+        rounding: Rounding,
+        time_windows: bool,
+    ) -> Result<()> {
+        let scale = rounding.scale();
+        let n = self.customers.len() - 1;
+        let sink = n + 1;
+        let mut append = graph.arc_appender();
+        let mut add = |u: usize, v: usize| -> Result<()> {
+            let j = if v == sink { 0 } else { v };
+            let from = &self.customers[u];
+            let to = &self.customers[j];
+            let d = self.graph_distance(u, j, rounding);
+            let travel = if time_windows {
+                from.service * scale + d
+            } else {
+                0.
+            };
+            if (time_windows && from.ready * scale + travel > to.due * scale + 1e-6)
+                || (u != 0 && v != sink && from.demand + to.demand > self.capacity + 1e-6)
+            {
+                return Ok(());
+            }
+            append.push(
+                u,
+                v,
+                d / scale,
+                d / scale,
+                [travel, if v == sink { 0. } else { to.demand }].into(),
+            )?;
+            Ok(())
+        };
+        for j in 1..=n {
+            add(0, j)?;
+            add(j, sink)?;
+            for k in 1..=n {
+                if j != k {
+                    add(j, k)?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 

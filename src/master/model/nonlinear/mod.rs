@@ -86,7 +86,7 @@ pub(super) fn deterministic_entries<const D: usize>(
     let mut result: Vec<_> = sums.into_iter().map(|(r, a)| (r, a as f64)).collect();
     result.extend(super::resource_rows::entries(oracle, route)?);
     result.extend(super::presence_rows::entries(oracle, route)?);
-    result.extend(super::resource_groups::entries(oracle, route));
+    result.extend(super::resource_groups::entries(oracle, route)?);
     result.extend(super::ryan_foster::entries(oracle, route)?);
     result.extend(super::activity_rows::deterministic_entries(oracle, route)?);
     Ok(result)

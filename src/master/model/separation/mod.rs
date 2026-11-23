@@ -1943,11 +1943,19 @@ impl<const D: usize> Round<'_, D> {
 
     fn forbidden_columns(&self) -> Result<Vec<usize>> {
         let mut removed = vec![];
+        let mut relaxations: HashMap<_, _> = self
+            .state
+            .oracles
+            .iter()
+            .map(|oracle| (oracle.network.id, oracle.solver.route_relaxation()))
+            .collect();
         for &(column, tag) in &self.tagged {
             let network_route = &self.state.routes[tag];
-            let solver = &self.oracle_of(network_route.network)?.solver;
             let route = &network_route.route;
-            if !solver.route_satisfies_relaxation(&route.nodes, &route.arcs)? {
+            let relaxation = relaxations
+                .get_mut(&network_route.network)
+                .ok_or_else(|| invalid("unknown separated route network"))?;
+            if !relaxation.accepts(&route.nodes, &route.arcs)? {
                 removed.push(column);
             }
         }
@@ -2363,11 +2371,9 @@ pub(super) fn tighten_selections<const D: usize>(
         }
         let strengthened = oracle.solver.strengthen_selection(&paths)?;
         let before = removed.len();
+        let mut relaxation = oracle.solver.route_relaxation();
         for (column, route) in loaded {
-            if !oracle
-                .solver
-                .route_satisfies_relaxation(&route.nodes, &route.arcs)?
-            {
+            if !relaxation.accepts(&route.nodes, &route.arcs)? {
                 removed.push(column);
             }
         }

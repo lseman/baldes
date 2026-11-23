@@ -15,8 +15,7 @@ impl<const D: usize> Solver<D> {
         if maximum == 0
             || self.heuristic_seeds.is_empty()
             || self.graph.vertices.len() > 65
-            || !self.accumulated_branches.is_empty()
-            || !self.accumulated_original_bounds.is_empty()
+            || !self.accumulated_resource_branches().is_empty()
             || self.knapsack_pricing.active
             || self.presence_pricing.active()
         {

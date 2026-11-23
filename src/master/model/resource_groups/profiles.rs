@@ -95,7 +95,7 @@ pub(in crate::master::model) fn refresh<const D: usize>(
             .iter()
             .find(|o| o.network.id == route.network)
             .unwrap();
-        let compatible = entries(oracle, &route.route).iter().all(|&(_, a)| a == 0.);
+        let compatible = entries(oracle, &route.route)?.iter().all(|&(_, a)| a == 0.);
         // Integer validation is exact-real; a rounded reconstruction failure
         // cannot silently remove an original-feasible path from the universe.
         match domain.exact_route_feasibility(&route.route) {

@@ -72,10 +72,7 @@ impl<const D: usize> Solver<D> {
         maximum: usize,
         budget: Duration,
     ) -> Option<PricingResult> {
-        if maximum == 0
-            || !self.accumulated_branches.is_empty()
-            || !self.accumulated_original_bounds.is_empty()
-        {
+        if maximum == 0 || !self.accumulated_resource_branches().is_empty() {
             return None;
         }
         let charges = self.graph.coupled_kernel()?.scalar_pricing_charges()?;
@@ -292,15 +289,6 @@ impl<const D: usize> Solver<D> {
         allow_partial: bool,
     ) -> Result<PricingResult> {
         self.staged_minimum = None;
-        if self
-            .graph
-            .coupled_kernel()
-            .is_some_and(|kernel| kernel.has_negative_paired_objectives())
-        {
-            return Err(incomplete(
-                "negative paired objectives are not supported by paired front programs",
-            ));
-        }
         let phase = *self
             .phases
             .get(index)

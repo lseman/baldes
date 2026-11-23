@@ -234,15 +234,34 @@ pub struct Model {
 }
 impl Model {
     pub fn from_json(text: &str) -> Result<Self> {
-        let mut input: serde_json::Value =
+        let network_model = |networks| Self {
+            networks,
+            rows: Vec::new(),
+            pricing_variables: Vec::new(),
+        };
+        let parsed = if text.trim_start().starts_with('[') {
+            serde_json::from_str(text).map(network_model)
+        } else {
+            serde_json::from_str(text)
+                .or_else(|_| serde_json::from_str(text).map(|network| network_model(vec![network])))
+        };
+        if let Ok(model) = parsed {
+            return Ok(model);
+        }
+
+        // Preserve the value-based reader's last-key-wins behavior and errors
+        // when a document cannot be decoded directly.
+        let input: serde_json::Value =
             serde_json::from_str(text).map_err(|e| invalid(format!("network model JSON: {e}")))?;
-        if input.is_array()
+        let input = if input.is_array()
             || input
                 .as_object()
                 .is_some_and(|object| !object.contains_key("networks"))
         {
-            input = serde_json::json!({"networks": input});
-        }
+            serde_json::Value::Object([("networks".to_owned(), input)].into_iter().collect())
+        } else {
+            input
+        };
         serde_json::from_value(input).map_err(|e| invalid(format!("network model JSON: {e}")))
     }
     pub fn problem<const D: usize>(self) -> Result<Problem<D>> {
@@ -314,9 +333,10 @@ impl Model {
                     graph.set_ng(v, elements)?;
                 }
             }
-            let mut arc_entries = vec![];
+            let resources = graph.resources.len();
+            let mut append = graph.arc_appender();
+            let mut arc_entries = Vec::with_capacity(input.arcs.len());
             for input in input.arcs {
-                let resources = graph.resources.len();
                 if (!input.consumption.is_empty() && input.consumption.len() != resources)
                     || (!input.bounds.is_empty() && input.bounds.len() != resources)
                 {
@@ -324,14 +344,18 @@ impl Model {
                         "arc consumption/bounds must match the resource count",
                     ));
                 }
-                let id = graph.add_arc(input.tail, input.head, input.cost)?;
-                let arc = graph.arc_mut(id)?;
-                for (r, value) in input.consumption.into_iter().enumerate() {
-                    arc.consumption[r] = value;
+                let mut bounds = crate::graph::ScalarValues::filled(resources, None);
+                for (r, window) in input.bounds.into_iter().enumerate() {
+                    bounds[r] = window.map(|[l, u]| Window::new(l, u)).transpose()?;
                 }
-                for (r, bounds) in input.bounds.into_iter().enumerate() {
-                    arc.bounds[r] = bounds.map(|[l, u]| Window::new(l, u)).transpose()?;
-                }
+                append.push_with_bounds(
+                    input.tail,
+                    input.head,
+                    input.cost,
+                    input.cost,
+                    input.consumption.into(),
+                    bounds,
+                )?;
                 arc_entries.push(input.entries);
             }
             graph.edit().elementary = input.elementary;
@@ -980,31 +1004,26 @@ impl SolveResult {
         if self.mode != "root" && self.incumbent.is_none() {
             return Ok(self);
         }
-        self.original_variables = registry
-            .variables()
+        let columns = self
+            .routes
             .iter()
-            .map(|v| {
-                let bounds = registry.activity_from_columns(
-                    v.network,
-                    v.id,
-                    self.routes
-                        .iter()
-                        .chain(&self.fixed_routes)
-                        .map(|r| OriginalColumn {
-                            network: r.network,
-                            arcs: &r.arcs,
-                            coupled_values: Some(&r.coupled_values),
-                            quantity: r.value,
-                        }),
-                )?;
-                Ok(OriginalVariableResult {
-                    network: v.network,
-                    id: v.id,
-                    lower: bounds.lower,
-                    upper: bounds.upper,
-                })
-            })
-            .collect::<Result<_>>()?;
+            .chain(&self.fixed_routes)
+            .map(|route| OriginalColumn {
+                network: route.network,
+                arcs: &route.arcs,
+                coupled_values: Some(&route.coupled_values),
+                quantity: route.value,
+            });
+        self.original_variables.clear();
+        self.original_variables.reserve(registry.variables().len());
+        registry.for_each_activity(columns, |variable, bounds| {
+            self.original_variables.push(OriginalVariableResult {
+                network: variable.network,
+                id: variable.id,
+                lower: bounds.lower,
+                upper: bounds.upper,
+            });
+        })?;
         Ok(self)
     }
 

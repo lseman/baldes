@@ -3,10 +3,36 @@
 //! `NG_MEMORY_CAPACITY` live elements: 15 by default, 31 with `ng-memory-31`
 //! and 63 with `ng-memory-63` (the larger size wins when both are enabled).
 use super::Graph;
-use crate::{invalid, Result};
-use std::collections::BTreeSet;
+use crate::Result;
+mod neighborhoods;
 mod sets;
-use sets::{CompactSet, ElementSet};
+use neighborhoods::Neighborhoods;
+use sets::ElementSet;
+
+/// Select NG element IDs in unspecified order. An explicit own element ranks
+/// first, followed by distance and then element ID to break ties.
+pub(crate) fn nearest_elements(
+    count: usize,
+    limit: usize,
+    own: Option<usize>,
+    distance: impl Fn(usize) -> f64,
+) -> Vec<usize> {
+    if limit >= count {
+        return (0..count).collect();
+    }
+    if limit == 0 {
+        return Vec::new();
+    }
+    let mut ranked: Vec<_> = (0..count).map(|id| (id, distance(id))).collect();
+    let (nearest, _, _) = ranked.select_nth_unstable_by(limit, |&(a, da), &(b, db)| {
+        (Some(a) != own)
+            .cmp(&(Some(b) != own))
+            .then_with(|| da.total_cmp(&db))
+            .then(a.cmp(&b))
+    });
+    nearest.iter().map(|&(id, _)| id).collect()
+}
+
 /// Local NG memory word of a label.
 #[cfg(feature = "ng-memory-63")]
 pub type NgMask = u64;
@@ -43,6 +69,20 @@ impl Transition {
         Some((next | vertex_bits) & !RESERVED)
     }
 }
+fn skips_ng_memory<const D: usize>(g: &Graph<D>) -> bool {
+    g.max_route_arcs().is_some() && !g.hard_walk_groups()
+}
+
+/// Compute the validated local coordinates without building pricing transitions.
+pub(super) fn local_elements<const D: usize>(g: &Graph<D>) -> Result<Vec<Vec<usize>>> {
+    g.validate()?;
+    if skips_ng_memory(g) {
+        return Ok(vec![vec![]; g.vertices.len()]);
+    }
+    // Graph validation caps the global domain at 1,024 elements.
+    Ok(Neighborhoods::<8>::new(g)?.local_elements)
+}
+
 #[derive(Clone, Debug)]
 pub struct PreparedNg {
     pub vertex_bits: Vec<NgMask>,
@@ -54,7 +94,7 @@ impl PreparedNg {
     pub fn new<const D: usize>(g: &Graph<D>) -> Result<Self> {
         g.validate()?;
         let n = g.vertices.len();
-        if g.max_route_arcs().is_some() && !g.hard_walk_groups() {
+        if skips_ng_memory(g) {
             return Ok(Self {
                 vertex_bits: vec![0; n],
                 local_elements: vec![vec![]; n],
@@ -62,136 +102,80 @@ impl PreparedNg {
                 backward: vec![Transition::default(); g.arcs.len()],
             });
         }
-        if g.element_count <= CompactSet::CAPACITY {
-            Self::prepare::<D, CompactSet>(g)
-        } else {
-            Self::prepare::<D, BTreeSet<usize>>(g)
+        match g.element_count {
+            0..=128 => Self::prepare::<D, 1>(g),
+            129..=256 => Self::prepare::<D, 2>(g),
+            _ => Self::prepare::<D, 8>(g),
         }
     }
 
-    fn prepare<const D: usize, S: ElementSet>(g: &Graph<D>) -> Result<Self> {
-        let n = g.vertices.len();
-        let e = g.element_count;
-        let checked = |values: &[usize]| -> Result<S> {
-            if values.iter().any(|&id| id >= e) {
-                return Err(invalid("NG element out of range"));
+    fn prepare<const D: usize, const WORDS: usize>(g: &Graph<D>) -> Result<Self> {
+        let Neighborhoods {
+            visited,
+            member,
+            local_elements,
+        } = Neighborhoods::<WORDS>::new(g)?;
+        let mut positions = Vec::with_capacity(local_elements.len());
+        let mut vertex_bits = Vec::with_capacity(local_elements.len());
+        for (v, ids) in local_elements.iter().enumerate() {
+            let mut row = vec![None; g.element_count];
+            for (i, &id) in ids.iter().enumerate() {
+                row[id] = Some(i as u8);
             }
-            Ok(values.iter().copied().collect())
-        };
-        let mut member = Vec::with_capacity(n);
-        for v in &g.vertices {
-            let mut m = checked(&v.memory)?;
-            m.extend_set(&checked(&v.elements)?);
-            if g.elementary || g.hard_walk_groups() {
-                m.extend_domain(e);
-            }
-            member.push(m);
+            vertex_bits.push(project(&visited[v], &row));
+            positions.push(row);
         }
-        let mut incoming = vec![S::default(); n];
-        let mut outgoing = incoming.clone();
-        let mut remembered = Vec::with_capacity(g.arcs.len());
+
+        let mut forward = Vec::with_capacity(g.arcs.len());
+        let mut backward = Vec::with_capacity(g.arcs.len());
         for a in &g.arcs {
-            let mut keep = member[a.tail].intersect_set(&member[a.head]);
-            keep.extend_set(&checked(&a.memory)?);
-            keep.extend_set(&checked(&a.elements)?);
-            outgoing[a.tail].extend_set(&keep);
-            incoming[a.head].extend_set(&keep);
-            remembered.push(keep);
-        }
-        let mut local = Vec::with_capacity(n);
-        let mut vertex_bits = Vec::with_capacity(n);
-        for v in 0..n {
-            let mut own = member[v].clone();
-            own.extend_intersection(&incoming[v], &outgoing[v]);
-            if own.cardinality() > NG_MEMORY_CAPACITY {
-                return Err(invalid(format!(
-                    "native NG local memory exceeds {NG_MEMORY_CAPACITY} elements"
-                )));
+            let tail = &positions[a.tail];
+            let head = &positions[a.head];
+            let mut keep = member[a.tail].intersection(&member[a.head]);
+            for &id in a.elements.iter().chain(&a.memory) {
+                keep.insert(id);
             }
-            let mut positions = vec![None; e];
-            for (i, id) in own.elements().enumerate() {
-                positions[id] = Some(i as u8);
+            let head_base = project(&a.elements, head);
+            let tail_base = project(&a.elements, tail);
+            let mut forward_arc = Transition {
+                base: head_base,
+                forbidden: project(&visited[a.head], tail) | tail_base,
+                transfer: Vec::new(),
+            };
+            let mut backward_arc = Transition {
+                base: tail_base,
+                forbidden: project(&visited[a.tail], head) | head_base,
+                transfer: Vec::new(),
+            };
+            let head_seen = vertex_bits[a.head] | head_base;
+            let tail_seen = vertex_bits[a.tail] | tail_base;
+            for id in keep.elements() {
+                if let (Some(i), Some(j)) = (tail[id], head[id]) {
+                    if head_seen & (1 << j) == 0 {
+                        forward_arc.transfer.push((i, j));
+                    }
+                    if tail_seen & (1 << i) == 0 {
+                        backward_arc.transfer.push((j, i));
+                    }
+                }
             }
-            let bits = g.vertices[v]
-                .elements
-                .iter()
-                .fold(0 as NgMask, |bits, &id| {
-                    bits | (1 << positions[id].unwrap())
-                });
-            local.push(positions);
-            vertex_bits.push(bits);
+            forward.push(forward_arc);
+            backward.push(backward_arc);
         }
-        let build = |backward: bool| {
-            g.arcs
-                .iter()
-                .zip(&remembered)
-                .map(|(a, keep)| {
-                    let (from, to) = if backward {
-                        (a.head, a.tail)
-                    } else {
-                        (a.tail, a.head)
-                    };
-                    let mut t = Transition::default();
-                    let mut seen_at_target: NgMask = 0;
-                    let mut remember = |id: usize| {
-                        if let Some(bit) = local[from][id] {
-                            t.forbidden |= 1 << bit;
-                        }
-                        if let Some(bit) = local[to][id] {
-                            seen_at_target |= 1 << bit;
-                        }
-                    };
-                    let seen = g.vertices[to].elements.iter().chain(&a.elements);
-                    // Long input slices can contain many duplicate elements.
-                    // Deduplicate those before replaying local coordinates.
-                    if g.vertices[to]
-                        .elements
-                        .len()
-                        .saturating_add(a.elements.len())
-                        > 256
-                    {
-                        let unique: S = seen.copied().collect();
-                        for id in unique.elements() {
-                            remember(id);
-                        }
-                    } else {
-                        for &id in seen {
-                            remember(id);
-                        }
-                    }
-                    for &id in &a.elements {
-                        if let Some(bit) = local[to][id] {
-                            t.base |= 1 << bit;
-                        }
-                    }
-                    for id in keep.elements() {
-                        if let (Some(s), Some(tgt)) = (local[from][id], local[to][id]) {
-                            if seen_at_target & (1 << tgt) == 0 {
-                                t.transfer.push((s, tgt));
-                            }
-                        }
-                    }
-                    t
-                })
-                .collect()
-        };
-        let local_elements = local
-            .iter()
-            .map(|positions| {
-                positions
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(e, p)| p.map(|_| e))
-                    .collect()
-            })
-            .collect();
         Ok(Self {
             local_elements,
-            forward: build(false),
-            backward: build(true),
+            forward,
+            backward,
             vertex_bits,
         })
     }
+}
+
+fn project(events: &[usize], positions: &[Option<u8>]) -> NgMask {
+    events
+        .iter()
+        .filter_map(|&id| positions[id])
+        .fold(0, |mask, bit| mask | (1 << bit))
 }
 
 #[cfg(test)]

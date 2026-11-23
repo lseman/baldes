@@ -110,22 +110,16 @@ pub(super) fn route_cost<const D: usize>(oracle: &Oracle<D>, route: &Route) -> R
         .network
         .graph
         .coupled_kernel()
-        .map(|kernel| kernel.paired_associated_costs())
-        .unwrap_or_default();
-    let resource = if associated.is_empty() {
-        route.coupled_cost(&oracle.network.graph, &positions)?
-    } else {
-        let [(resource, _coefficient)] = associated else {
-            return Err(crate::incomplete(
-                "multiple paired owner associations require multiple paired programs",
-            ));
-        };
-        let selected = activity_rows::column_value(oracle, route, &positions, *resource)?;
+        .and_then(|kernel| kernel.paired_associated_cost());
+    let resource = if let Some((resource, _)) = associated {
+        let selected = activity_rows::column_value(oracle, route, &positions, resource)?;
         oracle
             .network
             .graph
             .recorded_paired_path_matching(&positions, Some(selected))?
             .map(|(cost, _)| cost)
+    } else {
+        route.coupled_cost(&oracle.network.graph, &positions)?
     }
     .ok_or_else(|| invalid("network path violates coupled resources"))?;
     let cost = physical + resource;

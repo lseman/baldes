@@ -158,6 +158,16 @@ impl<const D: usize> Graph<D> {
         (bounds.lower <= value && value <= bounds.upper).then_some(value)
     }
 
+    /// A single backward root cannot represent a range of equality values.
+    pub(crate) fn has_ranged_equality_sink(&self) -> bool {
+        self.vertices.get(self.sink).is_some_and(|sink| {
+            self.resources
+                .iter()
+                .zip(&sink.bounds)
+                .any(|(kind, w)| *kind == ResourceKind::Equality && w.lower != w.upper)
+        })
+    }
+
     /// A fixed initial source value must itself be admissible. Without an
     /// explicit initial value, select the first/last point of the terminal domain.
     pub(crate) fn root_resource(&self, resource: usize, forward: bool) -> Option<f64> {

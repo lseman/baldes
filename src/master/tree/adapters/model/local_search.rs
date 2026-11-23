@@ -252,7 +252,7 @@ fn child_dive<const D: usize>(
     )?
     .unwrap_or(child);
     let early = if options.master_heuristic.is_some() {
-        master_heuristic::retained_witness(&child)?.filter(|w| w.0 < incumbent)
+        witness::retained_witness(&child)?.filter(|w| w.0 < incumbent)
     } else {
         None
     };

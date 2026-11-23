@@ -38,7 +38,7 @@ impl CoupledKernel {
         }
         result.filter(|v| v.is_finite() && std::time::Instant::now() < deadline)
     }
-    fn refresh_bounds<const D: usize>(&mut self, graph: &Graph<D>) {
+    pub(super) fn refresh_bounds<const D: usize>(&mut self, graph: &Graph<D>) {
         self.optimization =
             PreparedBounds::new(graph, &self.definitions, &self.slots, &self.initial);
         self.route_domains = domains::RouteDomains::prepare(
@@ -46,7 +46,8 @@ impl CoupledKernel {
             &self.transitions,
             &self.optimization.numeric,
             &self.initial,
-        );
+        )
+        .into();
         self.numeric_cost_order =
             dominance::NumericCostOrder::new(&self.definitions, &self.slots, self.initial.len())
                 .with_horizon(self.optimization.continuation_hops, &self.definitions)
@@ -61,6 +62,15 @@ impl CoupledKernel {
         g: &Graph<D>,
         definitions: &[CoupledResource],
     ) -> Result<Self> {
+        Self::prepare_scaled(g, definitions.into(), 1.)
+    }
+
+    pub(super) fn prepare_scaled<const D: usize>(
+        g: &Graph<D>,
+        resources: std::borrow::Cow<'_, [CoupledResource]>,
+        cost_scale: f64,
+    ) -> Result<Self> {
+        let definitions = resources.as_ref();
         let paired = definitions
             .iter()
             .filter(|resource| matches!(resource, CoupledResource::PairedFront { .. }))
@@ -103,7 +113,7 @@ impl CoupledKernel {
             &slots,
             initial.len(),
             g.arcs.len(),
-            1.,
+            cost_scale,
             &objective_coefficients,
         );
         let route_domains =
@@ -172,7 +182,6 @@ impl CoupledKernel {
             }),
             identity: std::sync::Arc::new(()),
             machine_identity: std::sync::Arc::new(()),
-            definitions: definitions.to_vec().into(),
             custom_indices: definitions
                 .iter()
                 .enumerate()
@@ -182,13 +191,11 @@ impl CoupledKernel {
                 .collect(),
             slots,
             initial,
-            cost_scale: 1.,
+            cost_scale,
             objective_coefficients,
-            paired_associated_costs: Default::default(),
+            paired_associated_cost: None,
             paired_owner_registration_bounds: Default::default(),
             weighted_objective: false,
-            nonnegative_paired_weights_only: true,
-            negative_paired_objective: false,
             pricing_adjustments: Default::default(),
             pricing_activities: Default::default(),
             front_program_domain: definitions
@@ -212,8 +219,6 @@ impl CoupledKernel {
                     _ => None,
                 })
                 .collect(),
-            selection_heads: g.arcs.iter().map(|a| a.head).collect(),
-            selection_source: g.source,
             selection_memory: definitions
                 .iter()
                 .filter_map(|r| match r {
@@ -223,7 +228,12 @@ impl CoupledKernel {
                         relaxed,
                         ..
                     } => Some((*relaxed || !vertices.is_empty()).then(|| {
-                        selection::PreparedSelection::new(g, vertices, *initial, *relaxed)
+                        selection::PreparedSelection::new(
+                            g.vertices.len(),
+                            vertices,
+                            *initial,
+                            *relaxed,
+                        )
                     })),
                     _ => None,
                 })
@@ -275,7 +285,8 @@ impl CoupledKernel {
             optimization,
             numeric_cost_order,
             transitions,
-            route_domains,
+            route_domains: route_domains.into(),
+            definitions: resources.into_owned().into(),
         })
     }
     /// Configure optional borrowed paired-front indexing views. Zero disables
@@ -411,6 +422,7 @@ impl CoupledKernel {
             _ => false,
         })
     }
+    #[cfg(any(feature = "clp", test))]
     pub(crate) fn suppress_costs(&mut self) {
         self.identity = std::sync::Arc::new(());
         self.cost_scale = 0.;
@@ -440,10 +452,19 @@ impl<const D: usize> Graph<D> {
         kernel.identity = std::sync::Arc::new(());
         Some(graph)
     }
-    pub(crate) fn refresh_coupled_bounds(&mut self) {
+    pub(crate) fn refresh_coupled_bounds(&mut self) -> Result<()> {
+        if self
+            .coupled_kernel()
+            .is_some_and(|kernel| !kernel.route_domains.matches(self))
+        {
+            return Err(invalid(
+                "reinstall coupled resources after changing physical graph topology",
+            ));
+        }
         if let Some(mut kernel) = self.edit().coupled.take() {
             kernel.refresh_bounds(self);
             self.edit().coupled = Some(kernel);
         }
+        Ok(())
     }
 }

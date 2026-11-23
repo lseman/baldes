@@ -20,9 +20,9 @@ impl RouteDomains {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct RouteDomains {
-    topology: Vec<(usize, usize)>,
-    source: usize,
-    sink: usize,
+    pub(super) endpoints: Vec<(usize, usize)>,
+    pub(super) source: usize,
+    pub(super) sink: usize,
     vertices: usize,
     pub(super) possible: Vec<bool>,
     pub(super) forward: Vec<Domain>,
@@ -30,30 +30,32 @@ pub(super) struct RouteDomains {
     pub(super) passes: usize,
     pub(super) converged: bool,
 }
-fn intersect(a: &[Range], b: &[Range]) -> Domain {
-    let mut result = Vec::with_capacity(a.len());
-    for (a, b) in a.iter().zip(b) {
-        let range = Range {
-            lo: a.lo.max(b.lo),
-            hi: a.hi.min(b.hi),
-        };
-        if range.lo > range.hi {
+fn intersect(values: &mut [Range], bounds: &[Range]) -> Option<()> {
+    for (value, bound) in values.iter_mut().zip(bounds) {
+        value.lo = value.lo.max(bound.lo);
+        value.hi = value.hi.min(bound.hi);
+        if value.lo > value.hi {
             return None;
         }
-        result.push(range);
     }
-    Some(result)
+    Some(())
 }
-fn include(target: &mut Domain, value: Domain) {
-    if let Some(value) = value {
-        if let Some(target) = target {
-            for (target, value) in target.iter_mut().zip(value) {
-                target.lo = target.lo.min(value.lo);
-                target.hi = target.hi.max(value.hi);
-            }
-        } else {
-            *target = Some(value);
+
+fn restrict(domain: Domain, previous: &Domain, opposite: &Domain) -> Domain {
+    let mut values = domain?;
+    intersect(&mut values, previous.as_deref()?)?;
+    intersect(&mut values, opposite.as_deref()?)?;
+    Some(values)
+}
+
+fn include(target: &mut Domain, values: &[Range]) {
+    if let Some(target) = target {
+        for (target, value) in target.iter_mut().zip(values) {
+            target.lo = target.lo.min(value.lo);
+            target.hi = target.hi.max(value.hi);
         }
+    } else {
+        *target = Some(values.to_vec());
     }
 }
 fn constrain(value: Range, bounds: Window) -> Option<Range> {
@@ -63,8 +65,7 @@ fn constrain(value: Range, bounds: Window) -> Option<Range> {
     };
     (value.lo <= value.hi).then_some(value)
 }
-fn image(operations: &[NumericOperation], input: &[Range]) -> Domain {
-    let mut values = input.to_vec();
+fn image(operations: &[NumericOperation], values: &mut [Range]) -> Option<()> {
     for operation in operations {
         match *operation {
             NumericOperation::BaseMap {
@@ -107,7 +108,7 @@ fn image(operations: &[NumericOperation], input: &[Range]) -> Domain {
             }
         }
     }
-    Some(values)
+    Some(())
 }
 // Enclose exact operands of a rounded addition producing a value in this
 // interval. A subtraction alone would miss preimages at rounding boundaries.
@@ -130,8 +131,15 @@ fn unround(value: Range) -> Range {
         hi: -down(-value.hi),
     }
 }
-fn preimage(operations: &[NumericOperation], entry: &[Range], output: &[Range]) -> Domain {
-    let mut values = intersect(&image(operations, entry)?, output)?;
+fn preimage(
+    operations: &[NumericOperation],
+    entry: &[Range],
+    output: &[Range],
+    values: &mut [Range],
+) -> Option<()> {
+    values.copy_from_slice(entry);
+    image(operations, values)?;
+    intersect(values, output)?;
     for operation in operations.iter().rev() {
         let (slot, delta) = match *operation {
             NumericOperation::BaseMap {
@@ -179,7 +187,7 @@ fn preimage(operations: &[NumericOperation], entry: &[Range], output: &[Range]) 
             return None;
         }
     }
-    Some(values)
+    Some(())
 }
 impl RouteDomains {
     pub(super) fn prepare<const D: usize>(
@@ -190,7 +198,7 @@ impl RouteDomains {
     ) -> Self {
         let count = g.vertices.len();
         let mut result = Self {
-            topology: g.arcs.iter().map(|arc| (arc.tail, arc.head)).collect(),
+            endpoints: g.arcs.iter().map(|arc| (arc.tail, arc.head)).collect(),
             source: g.source,
             sink: g.sink,
             vertices: count,
@@ -211,6 +219,7 @@ impl RouteDomains {
             return result;
         }
         let root: Vec<_> = initial.iter().copied().map(Range::point).collect();
+        let mut scratch = baseline.to_vec();
         for _ in 0..count.clamp(1, 64) {
             let mut forward = vec![None; count];
             forward[g.source] = Some(root.clone());
@@ -219,23 +228,18 @@ impl RouteDomains {
                     continue;
                 }
                 if let Some(entry) = &result.forward[arc.tail] {
-                    include(
-                        &mut forward[arc.head],
-                        image(&transitions.arcs[index].operations, entry),
-                    );
+                    scratch.copy_from_slice(entry);
+                    if image(&transitions.arcs[index].operations, &mut scratch).is_some() {
+                        include(&mut forward[arc.head], &scratch);
+                    }
                 }
             }
             for (vertex, value) in forward.iter_mut().enumerate() {
-                *value = match (
-                    value.as_ref(),
-                    result.forward[vertex].as_ref(),
-                    result.backward[vertex].as_ref(),
-                ) {
-                    (Some(value), Some(old), Some(backward)) => {
-                        intersect(value, old).and_then(|value| intersect(&value, backward))
-                    }
-                    _ => None,
-                };
+                *value = restrict(
+                    value.take(),
+                    &result.forward[vertex],
+                    &result.backward[vertex],
+                );
             }
             let mut backward = vec![None; count];
             backward[g.sink] = forward[g.sink].clone();
@@ -245,23 +249,20 @@ impl RouteDomains {
                 }
                 if let (Some(entry), Some(exit)) = (&forward[arc.tail], &result.backward[arc.head])
                 {
-                    include(
-                        &mut backward[arc.tail],
-                        preimage(&transitions.arcs[index].operations, entry, exit),
-                    );
+                    if preimage(
+                        &transitions.arcs[index].operations,
+                        entry,
+                        exit,
+                        &mut scratch,
+                    )
+                    .is_some()
+                    {
+                        include(&mut backward[arc.tail], &scratch);
+                    }
                 }
             }
             for (vertex, value) in backward.iter_mut().enumerate() {
-                *value = match (
-                    value.as_ref(),
-                    result.backward[vertex].as_ref(),
-                    forward[vertex].as_ref(),
-                ) {
-                    (Some(value), Some(old), Some(forward)) => {
-                        intersect(value, old).and_then(|value| intersect(&value, forward))
-                    }
-                    _ => None,
-                };
+                *value = restrict(value.take(), &result.backward[vertex], &forward[vertex]);
             }
             let unchanged = forward == result.forward && backward == result.backward;
             result.forward = forward;
@@ -273,9 +274,13 @@ impl RouteDomains {
                     continue;
                 }
                 let possible = match (&result.forward[arc.tail], &result.backward[arc.head]) {
-                    (Some(entry), Some(exit)) => {
-                        preimage(&transitions.arcs[index].operations, entry, exit).is_some()
-                    }
+                    (Some(entry), Some(exit)) => preimage(
+                        &transitions.arcs[index].operations,
+                        entry,
+                        exit,
+                        &mut scratch,
+                    )
+                    .is_some(),
                     _ => false,
                 };
                 if !possible {
@@ -294,9 +299,9 @@ impl RouteDomains {
         self.source == g.source
             && self.sink == g.sink
             && self.vertices == g.vertices.len()
-            && self.topology.len() == g.arcs.len()
+            && self.endpoints.len() == g.arcs.len()
             && self
-                .topology
+                .endpoints
                 .iter()
                 .zip(&g.arcs)
                 .all(|(&(tail, head), arc)| tail == arc.tail && head == arc.head)

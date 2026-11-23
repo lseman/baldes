@@ -72,14 +72,10 @@ impl<const D: usize> NodeSnapshot<D> {
         let mut uppers = BTreeMap::<(usize, usize), f64>::new();
         for oracle in &self.state.oracles {
             let graph = domain_graph(oracle)?;
-            let positions: HashMap<_, _> = graph
-                .arcs
-                .iter()
-                .enumerate()
-                .map(|(i, a)| (a.id, i))
-                .collect();
+            let positions: HashMap<_, _> =
+                graph.traversable_arcs().map(|(i, a)| (a.id, i)).collect();
             let mut rows_by_arc = HashMap::<i32, Vec<usize>>::new();
-            for arc in &graph.arcs {
+            for (_, arc) in graph.traversable_arcs() {
                 for &(row, a) in &oracle.network.arc_entries[oracle.index[&arc.id]] {
                     if a >= 1. && valid_rows[row] {
                         let rows = rows_by_arc.entry(arc.id).or_default();
@@ -119,7 +115,10 @@ impl<const D: usize> NodeSnapshot<D> {
                 // nonnegative consumption on the branched resource. Signed
                 // secondary disposable axes remain valid pricing resources,
                 // but are not advertised as this disjunction.
-                if graph.arcs.iter().any(|arc| arc.consumption[resource] < 0.) {
+                if graph
+                    .traversable_arcs()
+                    .any(|(_, arc)| arc.consumption[resource] < 0.)
+                {
                     continue;
                 }
                 // Both children must be supported before advertising the split.

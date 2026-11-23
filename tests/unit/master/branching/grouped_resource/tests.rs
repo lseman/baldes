@@ -1,6 +1,15 @@
 use super::*;
 use crate::master::model::Problem;
 
+fn index<const D: usize>(graph: &Graph<D>) -> HashMap<i32, usize> {
+    graph
+        .arcs
+        .iter()
+        .enumerate()
+        .map(|(i, a)| (a.id, i))
+        .collect()
+}
+
 fn fixture() -> (Problem<5>, Vec<Route>, Vec<i32>) {
     let mut graph = Graph::<5>::new(6, 5).unwrap();
     for vertex in 0..6 {
@@ -51,13 +60,13 @@ fn blocked_members_remain_optional_and_old_row_decompositions_are_frozen() {
     let packing = network.arc_entries[arcs[0] as usize][0].0;
     let upper = AccumulatedResourceGroupBranch::new(packing, arcs.clone(), 4, 1. + 1e-6, true)
         .unwrap()
-        .prepare(&network.graph)
+        .prepare(&network.graph, &index(&network.graph))
         .unwrap();
     assert_eq!(upper.coefficient(&routes[0], false), 1.);
     assert_eq!(upper.coefficient(&routes[1], false), 0.);
     let lower = AccumulatedResourceGroupBranch::new(packing, arcs, 4, 2. + 1e-6, false)
         .unwrap()
-        .prepare(&network.graph)
+        .prepare(&network.graph, &index(&network.graph))
         .unwrap();
     assert_eq!(upper.coefficient(&routes[0], false), 1.);
     assert_eq!(upper.coefficient(&routes[1], false), 0.);
@@ -73,6 +82,7 @@ fn group_disjunction_requires_an_actual_unit_packing_proof() {
     let validate = |p: &Problem<5>| {
         group.validate_support(
             &p.networks[0].graph,
+            &index(&p.networks[0].graph),
             &p.rows,
             &p.networks[0].arc_entries,
             &p.networks[0].route_entries,
@@ -94,7 +104,7 @@ fn repeated_group_violations_have_one_coefficient_including_blocked_arcs() {
     let packing = network.arc_entries[arcs[0] as usize][0].0;
     let group = AccumulatedResourceGroupBranch::new(packing, arcs, 4, 1. + 1e-6, true)
         .unwrap()
-        .prepare(&network.graph)
+        .prepare(&network.graph, &index(&network.graph))
         .unwrap();
     let mut repeated = routes[0].clone();
     repeated.arcs.extend_from_within(..);
@@ -114,7 +124,7 @@ fn empty_single_arc_window_is_detected_without_changing_the_graph() {
     let packing = network.arc_entries[arcs[0] as usize][0].0;
     let group = AccumulatedResourceGroupBranch::new(packing, vec![arcs[0]], 4, 100., true)
         .unwrap()
-        .prepare(&network.graph)
+        .prepare(&network.graph, &index(&network.graph))
         .unwrap();
     assert_eq!(group.additive(arcs[0]), 1.);
     assert_eq!(
@@ -174,7 +184,7 @@ fn single_arc_group_coefficients_match_threshold_membership_at_adjacent_floats()
             };
             let group = AccumulatedResourceGroupBranch::new(0, vec![target], 4, 1., upper)
                 .unwrap()
-                .prepare(&graph)
+                .prepare(&graph, &index(&graph))
                 .unwrap();
             assert_eq!(group.boundary(), rule.boundary());
             // A repeated occurrence still has one Boolean violation.
@@ -191,7 +201,7 @@ fn single_arc_group_coefficients_match_threshold_membership_at_adjacent_floats()
         route.resource_profile.clear();
         let group = AccumulatedResourceGroupBranch::new(0, vec![target], 4, 1., false)
             .unwrap()
-            .prepare(&graph)
+            .prepare(&graph, &index(&graph))
             .unwrap();
         assert_eq!(group.coefficient(&route, false), 1.);
     }

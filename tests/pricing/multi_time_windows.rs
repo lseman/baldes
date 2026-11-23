@@ -437,3 +437,44 @@ fn halfway_continuation_keeps_backward_crossings_inside_a_discontinuous_cell() {
         .flat_map(|b| &b.active)
         .any(|&id| engine.backward.labels[id].resources[0] == 2.));
 }
+
+#[test]
+fn backward_suffix_and_sink_root_use_the_last_reachable_window_on_a_secondary_axis() {
+    use baldes::pricing::Solver;
+    for mode in [0., 1., 2.] {
+        let mut s = Solver::<2>::new(4, 2).unwrap();
+        s.set_option("BALDESuseBidirectionalSearch", mode).unwrap();
+        s.bucket_steps = [1., 0.5].into();
+        for v in 0..4 {
+            for r in 0..2 {
+                s.graph.set_bounds(v, r, 0., 3.).unwrap();
+            }
+        }
+        for v in [1, 3] {
+            s.graph
+                .set_time_windows(v, 1, &windows(&[(0., 1.), (2., 3.)]))
+                .unwrap();
+        }
+        let mut expected = vec![];
+        for (v, cost) in [(1, -4.), (2, -1.)] {
+            let first = s.graph.add_arc(0, v, cost).unwrap();
+            let end = s.graph.add_arc(v, 3, 0.).unwrap();
+            for id in [first, end] {
+                s.graph.arc_mut(id).unwrap().bounds[1] = Some(Window::new(0., 1.5).unwrap());
+            }
+            assert!(s.graph.elementary_route(&[first, end]).unwrap().is_some());
+            expected.push(vec![first, end]);
+        }
+        let price = s.price_phase(0, 10, false).unwrap();
+        assert!(price.exact);
+        assert_eq!(price.minimum_reduced_cost, -4.);
+        let mut paths: Vec<_> = s
+            .enumerate(0.)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.arcs)
+            .collect();
+        paths.sort();
+        assert_eq!(paths, expected);
+    }
+}

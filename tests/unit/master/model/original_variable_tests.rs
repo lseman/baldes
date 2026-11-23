@@ -352,16 +352,18 @@ fn setters_replace_same_variable_but_distinct_variables_and_base_rows_add() {
         sense: RowSense::Equal,
         rhs: 1.,
     });
-    problem.networks[0].graph.arc_mut(0).unwrap().cost = 3.;
+    let shared_arc = problem.networks[0].graph.arc_mut(0).unwrap();
+    shared_arc.id = 42;
+    shared_arc.cost = 3.;
     problem.networks[0].arc_entries[0] = vec![(0, 1.)];
     let mut first = variable();
-    first.arcs = vec![(0, 9.), (0, 0.5), (2, 1.), (2, 0.)];
+    first.arcs = vec![(42, 9.), (42, 0.5), (2, 1.), (2, 0.)];
     first.integer = false;
     first.entries = vec![(0, 2.)];
     let mut second = variable();
     second.id = 1;
     second.cost = -2.;
-    second.arcs = vec![(0, 0.25)];
+    second.arcs = vec![(42, 0.25)];
     second.integer = false;
     second.entries = vec![(0, 4.)];
     let (compiled, registry) = compile_pricing_variables(problem, &[second, first]).unwrap();
@@ -371,12 +373,66 @@ fn setters_replace_same_variable_but_distinct_variables_and_base_rows_add() {
         compiled.networks[0].arc_entries[0],
         [(0, 1.), (0, 1.), (0, 1.)]
     );
-    assert_eq!(registry.variables()[0].arcs, [(0, 0.5)]);
+    assert_eq!(registry.variables()[0].arcs, [(42, 0.5)]);
     assert!(registry.branch_variables().is_empty());
     let output = solve(compiled, options()).unwrap();
     assert!((output.master.lp - 2. / 3.).abs() < 1e-8);
     let activity = registry.activity(7, 0, &output).unwrap();
     assert!(activity.lower <= 1. / 6. && activity.upper >= 1. / 6.);
+}
+
+#[test]
+fn batched_activity_keeps_scalar_bounds_and_validation_for_unused_arcs() {
+    let mut problem = alternatives();
+    let mut other = problem.networks[0].clone();
+    other.id = 9;
+    problem.networks.push(other);
+    let mut used = variable();
+    used.integer = false;
+    used.arcs = vec![(0, 1. / 3.)];
+    let mut unused = used.clone();
+    unused.id = 10;
+    unused.arcs = vec![(2, 1.)];
+    let mut second_network = unused.clone();
+    second_network.network = 9;
+    let (_, registry) =
+        compile_pricing_variables(problem, &[second_network, unused, used]).unwrap();
+
+    let column = |network, arcs, quantity| OriginalColumn {
+        network,
+        arcs,
+        quantity,
+        coupled_values: None,
+    };
+    for extra in [
+        column(9, &[2, 3], -0.5),
+        column(7, &[99], 1.),
+        column(7, &[1], f64::NAN),
+        column(7, &[], f64::INFINITY),
+        column(7, &[99], -0.),
+        column(11, &[99], 1.),
+    ] {
+        let columns = [column(7, &[0, 1], 0.1), extra];
+        let bits = |bounds: Bounds| (bounds.lower.to_bits(), bounds.upper.to_bits());
+        let mut reported = Vec::new();
+        let actual = registry
+            .for_each_activity(columns, |v, b| {
+                reported.push((v.network, v.id, bits(b)));
+            })
+            .map(|()| reported);
+        let expected = registry
+            .variables()
+            .iter()
+            .map(|v| {
+                let bounds = registry.activity_from_columns(v.network, v.id, columns)?;
+                Ok((v.network, v.id, bits(bounds)))
+            })
+            .collect::<Result<Vec<_>>>();
+        assert_eq!(
+            actual.map_err(|e| e.to_string()),
+            expected.map_err(|e| e.to_string())
+        );
+    }
 }
 
 #[test]

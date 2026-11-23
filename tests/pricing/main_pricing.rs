@@ -688,6 +688,185 @@ fn knapsack_charges_can_use_extra_resource_coordinates() {
 }
 
 #[test]
+fn ranged_equality_sink_prices_and_enumerates_cut_costs_at_actual_arrivals() {
+    use baldes::cuts::knapsack::{KnapsackKind, ResourceKnapsackCut, RouteLoadKnapsackCut};
+    use baldes::pricing::Solver;
+
+    for direction in [0., 1., 2.] {
+        let mut solver = Solver::<2>::new(4, 1).unwrap();
+        let g = &mut solver.graph;
+        g.edit().resources[0] = ResourceKind::Equality;
+        for v in 0..4 {
+            g.set_bounds(v, 0, 0., 8.).unwrap();
+        }
+        g.set_bounds(3, 0, 1., 6.).unwrap();
+        for (u, v, cost, consumption) in [
+            (0, 1, -8., 2.),
+            (1, 3, 0., 1.),
+            (0, 2, -11., 3.),
+            (2, 3, 0., 2.),
+            (0, 3, -20., 7.),
+        ] {
+            let id = g.add_arc(u, v, cost).unwrap();
+            g.arc_mut(id).unwrap().consumption[0] = consumption;
+        }
+        solver.cuts.knapsack_cuts.push(ResourceKnapsackCut {
+            id: 0,
+            row: 0,
+            cut_class: 0,
+            graph_resources: std::collections::BTreeMap::from([(0, (0, 1.))]),
+            dual: -2.,
+            cut: RouteLoadKnapsackCut {
+                kind: KnapsackKind::Steps,
+                numerator: 1,
+                denominator: 1,
+                rhs: 3,
+                lhs: 0.,
+                violation: 0.,
+                thresholds: vec![4],
+                coefficients: std::collections::BTreeMap::from([(4, 3)]),
+            },
+        });
+        solver
+            .set_option("BALDESuseBidirectionalSearch", direction)
+            .unwrap();
+        let priced = solver.price_phase(0, 10, false).unwrap();
+        assert!(priced.exact);
+        assert_eq!(priced.minimum_reduced_cost, -8.);
+        let mut routes = solver.enumerate(0.).unwrap();
+        routes.sort_by_key(|r| r.arcs[0]);
+        assert_eq!(
+            routes
+                .iter()
+                .map(|r| (r.cost, r.resources[0]))
+                .collect::<Vec<_>>(),
+            [(-8., 3.), (-5., 5.)]
+        );
+
+        solver.set_forbidden_arcs(vec![0]).unwrap();
+        solver.restore_arcs();
+        // Forward enumeration has its own label budget and needs no pricing sweep.
+        solver.controls.max_labels = 1;
+        let routes = solver.enumerate(-4.).unwrap();
+        assert_eq!(routes.len(), 1);
+        assert_eq!(routes[0].arcs, [2, 3]);
+        solver.restore_arcs();
+        solver
+            .set_option("BALDESapplyReducedCostFixing", 1.)
+            .unwrap();
+        let report = solver.run_fixing_enumeration(0, 0., -4.).unwrap();
+        assert_eq!((report.state, report.eliminated, report.routes), (2, 0, 1));
+        let routes = solver.inspect_enumeration(-4.).unwrap().unwrap();
+        assert_eq!(routes[0].arcs, [2, 3]);
+        assert_eq!(
+            solver
+                .price_phase(0, 10, false)
+                .unwrap()
+                .minimum_reduced_cost,
+            -5.
+        );
+    }
+}
+
+#[test]
+fn signed_main_equality_resource_can_finish_below_its_initial_value() {
+    use baldes::pricing::Solver;
+
+    for resources in [1, 2] {
+        let mut g = Graph::<2>::new(4, resources).unwrap();
+        g.edit().resources[0] = ResourceKind::Equality;
+        g.edit().initial[0] = Some(5.);
+        for v in 0..4 {
+            for r in 0..resources {
+                g.set_bounds(v, r, 0., 10.).unwrap();
+            }
+        }
+        g.set_bounds(3, 0, 1., 1.).unwrap();
+        for (u, v, cost, change) in [
+            (0, 1, -4., 2.),
+            (1, 3, 0., -6.),
+            (0, 2, -8., -3.),
+            (2, 3, 0., 0.),
+        ] {
+            let id = g.add_arc(u, v, cost).unwrap();
+            let arc = g.arc_mut(id).unwrap();
+            arc.consumption[0] = change;
+            if resources > 1 {
+                arc.consumption[1] = 1.;
+            }
+        }
+        let expected = g.elementary_route(&[0, 1]).unwrap().unwrap();
+        assert!(g.elementary_route(&[2, 3]).unwrap().is_none());
+        for main in [None, Some(0)] {
+            g.edit().main_resource = main;
+            for mode in [0., 1., 2.] {
+                let mut solver = Solver::<2>::new(4, resources).unwrap();
+                solver.graph = g.clone();
+                solver
+                    .set_option("BALDESuseBidirectionalSearch", mode)
+                    .unwrap();
+                let priced = solver.price_phase(0, 10, false).unwrap();
+                assert_eq!(
+                    priced.minimum_reduced_cost, expected.cost,
+                    "resources={resources}, main={main:?}, mode={mode}"
+                );
+                let routes = solver.enumerate(0.).unwrap();
+                assert_eq!(routes.len(), 1);
+                assert_eq!(routes[0].arcs, expected.arcs);
+            }
+        }
+    }
+}
+
+#[test]
+fn backward_search_checks_equality_at_the_actual_source_value() {
+    use baldes::labeling::engine::{EngineControls, LabelingEngine};
+    use baldes::pricing::phases::Phase;
+
+    // Reverse subtraction for 0.1 + 0.2 yields a positive source value,
+    // although forward replay from zero reaches the fixed sink exactly.
+    for (initial, first, second) in [(Some(1.), 2., 3.), (None, 0.1, 0.2)] {
+        let mut g = Graph::<2>::new(3, 2).unwrap();
+        for v in 0..3 {
+            for r in 0..2 {
+                g.set_bounds(v, r, 0., 10.).unwrap();
+            }
+        }
+        g.edit().resources[1] = ResourceKind::Equality;
+        g.edit().initial[1] = initial;
+        let end = initial.unwrap_or(0.) + first + second;
+        g.set_bounds(2, 1, end, end).unwrap();
+        for (u, v, cost, consumption) in
+            [(0, 1, -4., first), (1, 2, 0., second), (0, 2, -7., first)]
+        {
+            let id = g.add_arc(u, v, cost).unwrap();
+            g.arc_mut(id).unwrap().consumption[1] = consumption;
+        }
+        let expected = g.elementary_route(&[0, 1]).unwrap().unwrap();
+        assert!(g.elementary_route(&[2]).unwrap().is_none());
+        for backward_only in [false, true] {
+            let mut engine = LabelingEngine::prepare(
+                &g,
+                EngineControls {
+                    backward_only,
+                    ..Default::default()
+                },
+                Phase {
+                    check_ng: true,
+                    jump_arcs: true,
+                    labels_per_bucket: i64::MAX,
+                },
+            )
+            .unwrap();
+            let result = engine.solve(&g, &Controls::default()).unwrap();
+            assert!(result.exact);
+            assert_eq!(result.minimum_reduced_cost, expected.cost);
+            assert_eq!(result.columns[0].arcs, expected.arcs);
+        }
+    }
+}
+
+#[test]
 fn signed_extra_equality_resource_joins_at_nonzero_initial_state() {
     let mut g = Graph::<4>::new(4, 4).unwrap();
     for vertex in 0..4 {

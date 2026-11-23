@@ -1,6 +1,7 @@
 //! Packing-group accumulated-resource disjunctions over physical arc IDs.
 use crate::master::{formulation::Row, RowSense};
 use crate::{invalid, pricing::restrictions::AccumulatedResourceBranch, Graph, Result, Route};
+use std::collections::HashMap;
 mod name;
 
 /// Apply one resource split to every occurrence of a verified packing group.
@@ -83,27 +84,10 @@ impl AccumulatedResourceGroupBranch {
     pub(crate) fn validate_support<const D: usize>(
         &self,
         graph: &Graph<D>,
+        index: &HashMap<i32, usize>,
         rows: &[Row],
         arc_entries: &[Vec<(usize, f64)>],
         route_entries: &[(usize, f64)],
-    ) -> Result<()> {
-        let index: std::collections::HashMap<_, _> = graph
-            .arcs
-            .iter()
-            .enumerate()
-            .map(|(i, a)| (a.id, i))
-            .collect();
-        self.validate_proof(graph, rows, arc_entries, route_entries, |id| {
-            index.get(&id).copied()
-        })
-    }
-    fn validate_proof<const D: usize>(
-        &self,
-        graph: &Graph<D>,
-        rows: &[Row],
-        arc_entries: &[Vec<(usize, f64)>],
-        route_entries: &[(usize, f64)],
-        position: impl Fn(i32) -> Option<usize>,
     ) -> Result<()> {
         let row = rows
             .get(self.packing_row)
@@ -124,15 +108,15 @@ impl AccumulatedResourceGroupBranch {
                 "resource group needs a nonnegative unit packing row",
             ));
         }
-        let mut identities = std::collections::HashSet::with_capacity(graph.arcs.len());
-        if graph.arcs.iter().any(|arc| !identities.insert(arc.id)) {
+        if index.len() != graph.arcs.len() {
             return Err(invalid(
                 "resource group requires unambiguous physical arc IDs",
             ));
         }
         for &arc in &self.arcs {
-            self.rule(arc).window(graph)?;
-            let position = position(arc).ok_or_else(|| invalid("resource group arc"))?;
+            let position = *index
+                .get(&arc)
+                .ok_or_else(|| invalid("resource group arc"))?;
             // A single exact input coefficient >=1 is enough; do not turn a
             // rounded sum of sub-unit coefficients into an occurrence proof.
             if !arc_entries
@@ -148,22 +132,39 @@ impl AccumulatedResourceGroupBranch {
         }
         Ok(())
     }
-    pub(crate) fn prepare<const D: usize>(mut self, graph: &Graph<D>) -> Result<Self> {
+    pub(crate) fn prepare<const D: usize>(
+        mut self,
+        graph: &Graph<D>,
+        index: &HashMap<i32, usize>,
+    ) -> Result<Self> {
         self.blocked.clear();
         for &arc in &self.arcs {
-            if self.rule(arc).window(graph)?.is_none() {
+            let position = *index
+                .get(&arc)
+                .ok_or_else(|| invalid("resource group arc"))?;
+            if self.rule(arc).window_at(graph, position)?.is_none() {
                 self.blocked.push(arc);
             }
         }
         Ok(self)
     }
-    pub(crate) fn install<const D: usize>(&self, graph: &mut Graph<D>) -> Result<()> {
+    pub(crate) fn install<const D: usize>(
+        &self,
+        graph: &mut Graph<D>,
+        index: &HashMap<i32, usize>,
+    ) -> Result<()> {
         for &arc in &self.arcs {
-            if let Some(window) = self.rule(arc).window(graph)? {
-                graph.arc_mut(arc)?.bounds[self.resource] = Some(window);
+            let position = *index
+                .get(&arc)
+                .ok_or_else(|| invalid("resource group arc"))?;
+            if let Some(window) = self.rule(arc).window_at(graph, position)? {
+                graph.edit().arcs[position].bounds[self.resource] = Some(window);
             }
         }
         Ok(())
+    }
+    pub(crate) fn blocked_arcs(&self) -> &[i32] {
+        &self.blocked
     }
     pub(crate) fn additive(&self, arc: i32) -> f64 {
         if self.blocked.binary_search(&arc).is_ok() {

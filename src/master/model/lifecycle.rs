@@ -16,6 +16,10 @@ pub struct FixedRoute {
     pub quantity: f64,
 }
 
+pub(super) fn valid_route_quantity(quantity: f64, integer: bool) -> bool {
+    quantity > 0. && quantity <= 9_007_199_254_740_992. && (!integer || quantity.fract() == 0.)
+}
+
 /// Fractional use of a unit-cover shared row by one network.
 #[derive(Clone, Copy, Debug)]
 pub struct Assignment {
@@ -697,23 +701,14 @@ impl<const D: usize> NodeSnapshot<D> {
             .routes
             .get(route)
             .ok_or_else(|| invalid("unknown fixed route"))?;
-        if !quantity.is_finite()
-            || quantity <= 0.
-            || quantity.fract() != 0.
-            || quantity > 9_007_199_254_740_992.
-        {
+        if !valid_route_quantity(quantity, true) {
             return Err(invalid("fixed route quantity must be a positive integer"));
         }
         let capped = if let Some(universe) = &self.state.universe {
             let canonical = universe
                 .iter()
                 .copied()
-                .find(|&tag| {
-                    let candidate = &self.state.routes[tag];
-                    candidate.network == route.network
-                        && candidate.route.arcs == route.route.arcs
-                        && candidate.route.coupled_values == route.route.coupled_values
-                })
+                .find(|&tag| self.state.routes[tag].same_path_and_selection(route))
                 .ok_or_else(|| invalid("fixed route absent from the active complete domain"))?;
             let upper = enumeration::route_upper(&self.state, canonical)
                 .ok_or_else(|| invalid("fixed route cap"))?;
@@ -796,7 +791,7 @@ pub(super) fn integer_route_feasible<const D: usize>(
     let problem = super::resource_groups::domain_graph(oracle)?;
     Ok(problem.exact_route_feasible(route).is_some()
         && super::ryan_foster::entries(oracle, route)?.is_empty()
-        && super::resource_groups::entries(oracle, route)
+        && super::resource_groups::entries(oracle, route)?
             .iter()
             .all(|&(_, a)| a == 0.)
         && oracle
@@ -815,7 +810,8 @@ pub(super) fn original_route_feasible<const D: usize>(
     Ok(problem.exact_route_feasible(route).is_some()
         && oracle
             .solver
-            .route_satisfies_relaxation_in_domain(&route.nodes, &route.arcs, false)?)
+            .route_relaxation()
+            .accepts_without_branches(&route.nodes, &route.arcs)?)
 }
 
 /// Replay explicit fixed copies into a fresh model before preprocessing or pricing.
@@ -832,10 +828,7 @@ pub(super) fn install_fixed_routes<const D: usize>(
             .find(|o| o.network.id == fixed.route.network)
             .ok_or_else(|| invalid("unknown fixed route network"))?;
         let q = fixed.quantity;
-        if !q.is_finite()
-            || q <= 0.
-            || q.fract() != 0.
-            || q > 9_007_199_254_740_992.
+        if !valid_route_quantity(q, true)
             || q > oracle.network.multiplicity.upper
             || !integer_route_feasible(oracle, &fixed.route.route)?
         {

@@ -73,6 +73,11 @@ impl<const D: usize> LabelingEngine<D> {
         if controls.time_limit.is_zero() {
             return Err(incomplete("fixing time limit exceeded"));
         }
+        if g.has_ranged_equality_sink() {
+            // Bucket-arc deletion requires an opposite-direction bound.
+            // Keep the full forward domain available for enumeration.
+            return Ok(Default::default());
+        }
         let feasibility_only = g.has_coupled_resources() && (self.has_cuts() || has_full_cuts);
         let completion =
             (completion_mode != 0 && !feasibility_only).then_some((threshold, completion_mode));

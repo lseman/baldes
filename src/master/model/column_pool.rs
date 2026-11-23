@@ -122,11 +122,12 @@ impl Pool {
                 // Never widen a complete/cutoff universe or alias a path cap.
                 continue;
             }
-            let domain = match domains.entry(seed.network) {
+            let (domain, relaxation) = match domains.entry(seed.network) {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-                std::collections::hash_map::Entry::Vacant(entry) => {
-                    entry.insert(resource_groups::domain_graph(oracle)?)
-                }
+                std::collections::hash_map::Entry::Vacant(entry) => entry.insert((
+                    resource_groups::domain_graph(oracle)?,
+                    oracle.solver.route_relaxation(),
+                )),
             };
             let route = if let Some(tag) = existing {
                 Cow::Borrowed(&registry[tag].route)
@@ -138,9 +139,7 @@ impl Pool {
                 continue;
             };
             if domain.exact_route_feasible(&route).is_none()
-                || !oracle
-                    .solver
-                    .route_satisfies_relaxation(&route.nodes, &route.arcs)?
+                || !relaxation.accepts(&route.nodes, &route.arcs)?
             {
                 continue;
             }

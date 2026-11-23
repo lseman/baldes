@@ -552,7 +552,11 @@ fn shared_group_cutoff_views_keep_the_restricted_domain() {
             .unwrap()
             .solve(options())
             .unwrap();
-        let expected = if waiting { 2. } else { 4. };
+        let expected = if waiting && ACCUMULATED_RESOURCE_IN_PRICING {
+            2.
+        } else {
+            4.
+        };
         let view = child
             .snapshot
             .enumerate_below(expected + 1., &EnumerationOptions::default())
@@ -632,7 +636,21 @@ fn exact_feasible_but_unreconstructible_branch_leaves_parent_unchanged() {
         let error = attached.unwrap_err();
         assert!(error.to_string().contains("canonical schedule"), "{error}");
     } else {
-        assert_eq!(attached.unwrap().resource_group_branches().count(), 1);
+        let child = attached.unwrap();
+        assert_eq!(child.resource_group_branches().count(), 1);
+        // The two unit increments disappear in the stored profile. Equality
+        // fixes their exact sum, so the route reaches the boundary.
+        let solved = child.solve(options()).unwrap();
+        check_lp(&solved, 1.);
+        #[cfg(feature = "highs")]
+        {
+            let enumerated = child.enumerate(&EnumerationOptions::default()).unwrap();
+            let result = enumerated
+                .solve_enumerated_mip(&Default::default())
+                .unwrap()
+                .unwrap();
+            assert_eq!(result.mip.solution.unwrap().objective, 1.);
+        }
     }
     assert_eq!(parent.snapshot.resource_group_branches().count(), 0);
     let resumed = parent.snapshot.solve(options()).unwrap();
@@ -1008,6 +1026,104 @@ fn sparse_parallel_member_ids_survive_blocking_and_domain_reindexing() {
         }
         check_lp(&parent.snapshot.solve(configured).unwrap(), 2.);
     }
+}
+
+#[test]
+fn grouped_arc_exclusions_preserve_coupled_selection_and_costs() {
+    use baldes::graph::coupled::CoupledResource;
+    let mut graph = Graph::<5>::new(3, 5).unwrap();
+    for v in 0..3 {
+        for r in 0..5 {
+            graph.set_bounds(v, r, 0., 3.).unwrap();
+        }
+    }
+    for (id, q, cost) in [(10, 0.5, 1.), (24, 2.5, 4.), (62, 2.5, 0.)] {
+        let handle = graph.add_arc(0, 1, cost).unwrap();
+        let arc = graph.arc_mut(handle).unwrap();
+        arc.id = id;
+        arc.consumption[4] = q;
+        arc.bounds[4] = Some(Window::new(0., q).unwrap());
+    }
+    let end = graph.add_arc(1, 2, 0.).unwrap();
+    graph.arc_mut(end).unwrap().id = 93;
+    graph
+        .set_coupled_resources(&[
+            CoupledResource::Selection {
+                initial: 1,
+                allowed: vec![1, 1, 0, 1],
+                vertices: vec![],
+                relaxed: false,
+            },
+            CoupledResource::CumulativeCost {
+                initial: 0.,
+                increments: vec![1., 5., 0., 0.],
+                weights: vec![1., 1., 1., 0.],
+                sink_upper: None,
+                source_upper: None,
+            },
+        ])
+        .unwrap();
+    let problem = Problem {
+        rows: vec![Row {
+            sense: RowSense::Equal,
+            rhs: 1.,
+        }],
+        networks: vec![Network {
+            id: 7,
+            graph,
+            multiplicity: Window::new(0., 1.).unwrap(),
+            arc_entries: vec![vec![(0, 1.)], vec![(0, 1.)], vec![(0, 1.)], vec![]],
+            route_entries: vec![],
+            activity_entries: vec![],
+        }],
+    };
+    let parent = model::solve(problem, options()).unwrap();
+    check_lp(&parent, 2.);
+    let members = [ResourceGroupMember {
+        network: 7,
+        arcs: vec![10, 24, 62],
+    }];
+    // Preprocessing can independently exclude the same physical arc, even
+    // when grouped branches are enforced only by master rows.
+    let capped = parent
+        .snapshot
+        .with_row(
+            Row {
+                sense: RowSense::LessEqual,
+                rhs: 0.,
+            },
+            &[RowCoefficients {
+                network: 7,
+                arcs: vec![1., 0., 0., 0.],
+                per_route: 0.,
+            }],
+        )
+        .unwrap()
+        .solve(options())
+        .unwrap();
+    assert_eq!(
+        capped.snapshot.preprocessing_report().networks[0].arcs[0].upper,
+        0.
+    );
+    // The second threshold leaves every scalar window intact, so only the
+    // residual zero-activity proof excludes arc 10 in that case.
+    for (snapshot, threshold) in [(&parent.snapshot, 1.5), (&capped.snapshot, 0.)] {
+        let child = snapshot
+            .with_resource_group_branch(0, 4, threshold, true, &members)
+            .unwrap();
+        let complete = child.enumerate(&EnumerationOptions::default()).unwrap();
+        let solved = complete.solve(options()).unwrap();
+        check_lp(&solved, 9.);
+        let used: Vec<_> = solved
+            .routes
+            .iter()
+            .zip(&solved.values)
+            .filter(|(_, value)| **value > 1e-6)
+            .map(|(r, _)| r.route.arcs.as_slice())
+            .collect();
+        assert_eq!(used, [&[24, 93][..]]);
+    }
+    check_lp(&parent.snapshot.solve(options()).unwrap(), 2.);
 }
 
 #[test]

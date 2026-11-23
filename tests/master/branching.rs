@@ -874,3 +874,139 @@ fn ryan_foster_equal_trial_scores_advance_like_native() {
         .collect();
     assert_eq!(next, expected);
 }
+
+#[test]
+fn explicit_and_resource_arc_exclusions_survive_independent_updates() {
+    use baldes::pricing::restrictions::AccumulatedResourceBranch;
+
+    let mut solver = Solver::<2>::new(5, 1).unwrap();
+    for v in 0..5 {
+        solver.graph.set_bounds(v, 0, 0., 3.).unwrap();
+    }
+    for (v, id, cost) in [(1, 31, -9.), (2, 54, -5.), (3, 87, -1.)] {
+        solver.graph.add_arc_with_id(id, 0, v, cost).unwrap();
+        solver.graph.add_arc_with_id(id + 1, v, 4, 0.).unwrap();
+    }
+    let check = |s: &mut Solver<2>, costs: &[i32]| {
+        let price = s.price_phase(0, 50, false).unwrap();
+        assert!(price.exact);
+        assert_eq!(price.minimum_reduced_cost, costs[0] as f64);
+        let mut routes: Vec<_> = s
+            .enumerate(0.)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.cost as i32)
+            .collect();
+        routes.sort_unstable();
+        assert_eq!(routes, costs);
+    };
+    let rule = AccumulatedResourceBranch {
+        arc: 31,
+        resource: 0,
+        threshold: 5.,
+        upper: true,
+    };
+    // Two empty windows on one arc must keep blocking it until cleared.
+    solver.add_accumulated_resource_branch(rule).unwrap();
+    solver.add_accumulated_resource_branch(rule).unwrap();
+    // A nonempty window on the second arc affects only its schedule.
+    solver
+        .add_accumulated_resource_branch(AccumulatedResourceBranch {
+            arc: 54,
+            threshold: 2.,
+            ..rule
+        })
+        .unwrap();
+    check(&mut solver, &[-5, -1]);
+    let mut child = solver.fork_for_node();
+    child.set_forbidden_arcs(vec![2]).unwrap();
+    check(&mut child, &[-1]);
+    child.clear_accumulated_resource_branches().unwrap();
+    check(&mut child, &[-9, -1]);
+    // Even a change that leaves the effective mask equal updates its ownership.
+    solver.set_forbidden_arcs(vec![0]).unwrap();
+    check(&mut solver, &[-5, -1]);
+    solver.clear_accumulated_resource_branches().unwrap();
+    check(&mut solver, &[-5, -1]);
+    solver.set_forbidden_arcs(vec![]).unwrap();
+    check(&mut solver, &[-9, -5, -1]);
+}
+
+#[test]
+fn clearing_resource_windows_after_graph_edits_is_atomic_and_uses_physical_ids() {
+    use baldes::{pricing::restrictions::AccumulatedResourceBranch, Window};
+
+    let mut s = solver();
+    let before = s.graph.clone();
+    let window = Window::new(2., 3.).unwrap();
+    for &id in &[0, 2] {
+        s.add_accumulated_resource_branch(AccumulatedResourceBranch {
+            arc: id,
+            resource: 0,
+            threshold: 2. + AccumulatedResourceBranch::THRESHOLD_OFFSET,
+            upper: true,
+        })
+        .unwrap();
+    }
+    s.graph.edit().arcs.swap(0, 2);
+    s.graph.arc_mut(0).unwrap().id = 50;
+    assert!(s.clear_accumulated_resource_branches().is_err());
+    assert_eq!(s.accumulated_resource_branches().len(), 2);
+    assert_eq!(s.graph.arc_mut(2).unwrap().bounds[0], Some(window));
+    s.graph.arc_mut(50).unwrap().id = 0;
+    s.clear_accumulated_resource_branches().unwrap();
+    for arc in &s.graph.arcs {
+        assert_eq!(
+            arc.bounds,
+            before.arcs[before.arc_position(arc.id).unwrap()].bounds
+        );
+    }
+}
+
+#[test]
+fn tight_incoming_windows_keep_the_optimal_suffix_in_pricing_and_enumeration() {
+    use baldes::pricing::restrictions::AccumulatedResourceBranch;
+    for mode in [0., 1., 2.] {
+        for singleton in [false, true] {
+            let mut s = Solver::<2>::new(4, 1).unwrap();
+            s.set_option("BALDESuseBidirectionalSearch", mode).unwrap();
+            for vertex in 0..4 {
+                s.graph.set_bounds(vertex, 0, 0., 3.).unwrap();
+            }
+            let cheap = s.graph.add_arc(0, 1, -4.).unwrap();
+            let end = s.graph.add_arc(1, 3, 0.).unwrap();
+            s.graph.add_arc(0, 2, -1.).unwrap();
+            s.graph.add_arc(2, 3, 0.).unwrap();
+            // The latest suffix arrival is 3 at the vertex, but the prefix
+            // allows arrival only up to 1 (or at exactly 2).
+            let rule = AccumulatedResourceBranch {
+                arc: cheap,
+                resource: 0,
+                threshold: if singleton { 2. } else { 1. },
+                upper: false,
+            };
+            s.add_accumulated_resource_branch(rule).unwrap();
+            if singleton {
+                s.add_accumulated_resource_branch(AccumulatedResourceBranch {
+                    upper: true,
+                    ..rule
+                })
+                .unwrap();
+            }
+            assert!(s.graph.elementary_route(&[cheap, end]).unwrap().is_some());
+            let priced = s.price_phase(0, 10, false).unwrap();
+            assert!(priced.exact);
+            assert_eq!(
+                priced.minimum_reduced_cost, -4.,
+                "mode={mode} singleton={singleton}"
+            );
+            assert!(
+                s.enumerate(0.)
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.arcs == [cheap, end]),
+                "mode={mode} singleton={singleton}"
+            );
+        }
+    }
+}

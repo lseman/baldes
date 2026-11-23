@@ -1,4 +1,5 @@
 //! Arc-local numeric programs and affine maps, shared by all physical labels.
+use super::affine::BackwardAffineMap;
 use super::*;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,116 +114,13 @@ impl NumericOperation {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct ArcTransition {
-    pub(super) matrix: Vec<Vec<f64>>,
-    pub(super) offsets: Vec<f64>,
-    pub(super) coefficients: Vec<f64>,
-    pub(super) constant: f64,
-    pub(super) bounds: Vec<AffineBound>,
-}
-impl ArcTransition {
-    fn prepare(
-        operations: &[NumericOperation],
-        n: usize,
-        scale: f64,
-        deferred: bool,
-    ) -> Result<Self> {
-        if deferred {
-            // Numeric constraints are evaluated by the shared continuation.
-            // Cumulative objectives depend only on their own additive state,
-            // so their map is diagonal: no dense matrix is needed here.
-            let mut offsets = vec![0.; n];
-            let mut coefficients = vec![0.; n];
-            let mut constant = 0.;
-            for operation in operations {
-                if let NumericOperation::Cumulative {
-                    slot,
-                    increment,
-                    weight,
-                    cost_coefficient,
-                } = *operation
-                {
-                    offsets[slot] = finite(offsets[slot] + increment)?;
-                    let w = finite(finite(scale * cost_coefficient)? * weight)?;
-                    coefficients[slot] = finite(coefficients[slot] + w)?;
-                    constant = finite(constant + finite(w * offsets[slot])?)?;
-                }
-            }
-            return Ok(Self {
-                matrix: Vec::new(),
-                offsets,
-                coefficients,
-                constant,
-                bounds: Vec::new(),
-            });
-        }
-        let mut matrix = vec![vec![0.; n]; n];
-        for (i, row) in matrix.iter_mut().enumerate() {
-            row[i] = 1.;
-        }
-        let mut offsets = vec![0.; n];
-        let mut coefficients = vec![0.; n];
-        let mut constant = 0.;
-        let mut bounds_out = Vec::new();
-        for operation in operations {
-            match *operation {
-                NumericOperation::Cumulative {
-                    slot: i,
-                    increment,
-                    weight,
-                    cost_coefficient,
-                } => {
-                    offsets[i] = finite(offsets[i] + increment)?;
-                    let w = finite(finite(scale * cost_coefficient)? * weight)?;
-                    for (coefficient, &value) in coefficients.iter_mut().zip(&matrix[i]) {
-                        *coefficient = finite(*coefficient + finite(w * value)?)?;
-                    }
-                    constant = finite(constant + finite(w * offsets[i])?)?;
-                }
-                NumericOperation::PiecewiseLinear { .. }
-                | NumericOperation::BaseMap { .. }
-                | NumericOperation::StateCost { .. } => {}
-                NumericOperation::Dependent {
-                    slot: i,
-                    parent: p,
-                    offset,
-                    factor: f,
-                    bounds,
-                } => {
-                    if deferred {
-                        continue;
-                    }
-                    let (earlier, current) = matrix.split_at_mut(i);
-                    for (value, &parent) in current[0].iter_mut().zip(&earlier[p]) {
-                        *value = finite(*value + finite(f * parent)?)?;
-                    }
-                    offsets[i] = finite(offsets[i] + finite(offset + finite(f * offsets[p])?)?)?;
-                    bounds_out.push(AffineBound {
-                        coefficients: matrix[i].clone().into(),
-                        offset: offsets[i],
-                        bounds,
-                    });
-                }
-            }
-        }
-        Ok(Self {
-            matrix,
-            offsets,
-            coefficients,
-            constant,
-            bounds: bounds_out,
-        })
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub(super) struct PreparedArc {
     pub(super) operations: Vec<NumericOperation>,
     pub(super) selection: Vec<u64>,
     pub(super) loads: Vec<[f64; 3]>,
     // An overflow in a symbolic map must still be reported only when a
     // backward label actually uses this arc. Forward replay may remain finite.
-    pub(super) backward: Option<ArcTransition>,
+    pub(super) backward: Option<BackwardAffineMap>,
     pub(super) impossible: bool,
     pub(super) state_costs: CostEnvelope,
 }
@@ -267,6 +165,7 @@ impl PreparedTransitions {
                     | CoupledResource::EncodedPiecewiseLinearCost { .. }
             )
         });
+        let mut dependency_exits = vec![None; n];
         let arcs = (0..arcs)
             .map(|arc| {
                 let operations: Vec<_> = definitions
@@ -354,8 +253,8 @@ impl PreparedTransitions {
                         _ => None,
                     })
                     .collect();
-                let backward = ArcTransition::prepare(&operations, n, scale, deferred).ok();
-                let impossible = dependency_impossible(&operations, n);
+                let backward = BackwardAffineMap::prepare(&operations, n, scale, deferred).ok();
+                let impossible = dependency_impossible(&operations, &mut dependency_exits);
                 let state_costs = state_cost_envelope(&operations, scale);
                 PreparedArc {
                     selection: definitions
@@ -392,19 +291,20 @@ impl PreparedTransitions {
             deferred,
         }
     }
+    #[cfg(any(feature = "clp", test))]
     pub(super) fn suppress_costs(&mut self, n: usize) {
         for arc in std::sync::Arc::make_mut(&mut self.arcs) {
             arc.state_costs = Default::default();
-            arc.backward = ArcTransition::prepare(&arc.operations, n, 0., self.deferred).ok();
+            arc.backward = BackwardAffineMap::prepare(&arc.operations, n, 0., self.deferred).ok();
         }
     }
 }
 
 /// Necessary entry/exit-window propagation, without assuming reachable numeric
 /// values or bounding the length of a walk. Unknown arithmetic retains the arc.
-fn dependency_impossible(operations: &[NumericOperation], n: usize) -> bool {
+fn dependency_impossible(operations: &[NumericOperation], exits: &mut [Option<Window>]) -> bool {
     use crate::core::rounding::{add_down, add_up, multiply_down};
-    let mut exits: Vec<Option<Window>> = vec![None; n];
+    exits.fill(None);
     for operation in operations {
         if let NumericOperation::Dependent {
             slot,

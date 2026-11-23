@@ -2,17 +2,10 @@
 use super::*;
 
 impl CoupledKernel {
-    /// Whether raw resource pricing contains a negative paired front charge.
-    /// Owner-associated coefficients are separate and never change that charge.
-    pub(crate) fn has_negative_paired_objectives(&self) -> bool {
-        self.negative_paired_objective
-    }
-
     pub fn objective_coefficient(&self, resource: usize) -> Option<f64> {
-        self.paired_associated_costs
-            .iter()
-            .find(|&&(index, _)| index == resource)
-            .map(|&(_, coefficient)| coefficient)
+        self.paired_associated_cost
+            .filter(|&(index, _)| index == resource)
+            .map(|(_, coefficient)| coefficient)
             .or_else(|| self.objective_coefficients.get(resource).copied())
     }
 }
@@ -35,76 +28,55 @@ impl<const D: usize> Graph<D> {
                 Err(invalid("objective coefficient requires coupled resources"))
             };
         };
+        // A paired program is installed as a single descriptor. Its owner
+        // coefficient affects original-variable accounting only.
+        if let [CoupledResource::PairedFront { mode }] = original.definitions.as_ref() {
+            let association = match coefficients {
+                [] => None,
+                &[(0, value)] if *mode != PairedResourceMode::Feasibility && value.is_finite() => {
+                    Some((0, value))
+                }
+                _ => return Err(invalid("invalid accumulated objective coefficient")),
+            };
+            if association != original.paired_associated_cost {
+                let kernel = self
+                    .edit()
+                    .coupled
+                    .as_deref_mut()
+                    .expect("installed coupled kernel");
+                kernel.paired_associated_cost = association;
+                kernel.identity = std::sync::Arc::new(());
+            }
+            return Ok(());
+        }
         let mut values = vec![1.; original.definitions.len()];
-        let mut paired_costs = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for &(resource, coefficient) in coefficients {
             if !coefficient.is_finite()
                 || !seen.insert(resource)
-                || !match original.definitions.get(resource) {
+                || !matches!(
+                    original.definitions.get(resource),
                     Some(
                         CoupledResource::CustomResource { .. }
-                        | CoupledResource::CumulativeCost { .. },
-                    ) => true,
-                    Some(CoupledResource::PairedFront { mode, .. }) => {
-                        *mode != PairedResourceMode::Feasibility
-                    }
-                    _ => false,
-                }
+                            | CoupledResource::CumulativeCost { .. }
+                    )
+                )
             {
                 return Err(invalid("invalid accumulated objective coefficient"));
             }
-            if matches!(
-                original.definitions[resource],
-                CoupledResource::PairedFront { .. }
-            ) {
-                paired_costs.push((resource, coefficient));
-            } else {
-                values[resource] = coefficient;
-            }
+            values[resource] = coefficient;
         }
-        paired_costs.sort_by_key(|&(resource, _)| resource);
-        if values.as_slice() == original.objective_coefficients.as_ref()
-            && paired_costs.as_slice() == original.paired_associated_costs.as_ref()
-        {
+        if values.as_slice() == original.objective_coefficients.as_ref() {
             return Ok(());
         }
-        let mut kernel = original.clone();
+        let kernel = self
+            .edit()
+            .coupled
+            .as_deref_mut()
+            .expect("installed coupled kernel");
         kernel.identity = std::sync::Arc::new(());
         kernel.weighted_objective = values.iter().any(|&value| value != 1.);
-        // Backward paired summaries prove a componentwise final-value order.
-        // Multiplication by the same finite nonnegative coefficient preserves
-        // that order even when the product rounds. Arbitrarily weighted
-        // numeric transition programs still require their existing proof.
-        kernel.nonnegative_paired_weights_only =
-            values
-                .iter()
-                .zip(kernel.definitions.iter())
-                .all(|(&value, definition)| {
-                    value == 1.
-                        || (value >= 0.
-                            && matches!(definition, CoupledResource::PairedFront { .. }))
-                });
-        kernel.negative_paired_objective =
-            original
-                .definitions
-                .iter()
-                .enumerate()
-                .any(|(r, definition)| {
-                    values[r] < 0. && matches!(definition, CoupledResource::PairedFront { .. })
-                });
         kernel.objective_coefficients = values.into();
-        kernel.paired_associated_costs = paired_costs.into();
-        for (resource, prepared) in kernel
-            .definitions
-            .iter()
-            .enumerate()
-            .filter(|(_, definition)| matches!(definition, CoupledResource::PairedFront { .. }))
-            .map(|(resource, _)| resource)
-            .zip(&mut kernel.slope_paired)
-        {
-            prepared.objective_coefficient = kernel.objective_coefficients[resource];
-        }
         kernel.transitions = PreparedTransitions::new(
             &kernel.definitions,
             &kernel.slots,
@@ -113,7 +85,6 @@ impl<const D: usize> Graph<D> {
             kernel.cost_scale,
             &kernel.objective_coefficients,
         );
-        self.edit().coupled = Some(Box::new(kernel));
         Ok(())
     }
 }
@@ -124,42 +95,8 @@ mod tests;
 
 impl CoupledKernel {
     #[cfg(feature = "clp")]
-    pub(crate) fn paired_associated_costs(&self) -> &[(usize, f64)] {
-        &self.paired_associated_costs
-    }
-}
-
-impl<const D: usize> Graph<D> {
-    /// Retain original associated-variable coefficients without modifying the
-    /// paired machine program's unit resource charge.
-    #[cfg(feature = "clp")]
-    pub(crate) fn set_paired_associated_costs(&mut self, costs: &[(usize, f64)]) -> Result<()> {
-        let kernel = self
-            .edit()
-            .coupled
-            .as_mut()
-            .ok_or_else(|| invalid("paired association requires coupled resources"))?;
-        let mut costs = costs.to_vec();
-        costs.sort_by_key(|&(resource, _)| resource);
-        for (index, &(resource, coefficient)) in costs.iter().enumerate() {
-            if !coefficient.is_finite()
-                || index > 0 && costs[index - 1].0 == resource
-                || !matches!(
-                    kernel.definitions.get(resource),
-                    Some(CoupledResource::PairedFront {
-                        mode: PairedResourceMode::CostBounded | PairedResourceMode::CostUnbounded
-                    })
-                )
-                || kernel.objective_coefficients[resource] != 1.
-            {
-                return Err(invalid("invalid paired associated-variable cost"));
-            }
-        }
-        if costs.as_slice() != kernel.paired_associated_costs.as_ref() {
-            kernel.paired_associated_costs = costs.into();
-            kernel.identity = std::sync::Arc::new(());
-        }
-        Ok(())
+    pub(crate) fn paired_associated_cost(&self) -> Option<(usize, f64)> {
+        self.paired_associated_cost
     }
 }
 

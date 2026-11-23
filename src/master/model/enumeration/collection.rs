@@ -148,6 +148,8 @@ pub(super) fn collect_routes_with_plan<const D: usize>(
         arcs_left -= stored_arcs;
         let problem = graph;
         let before = routes.len();
+        let replay = problem.arc_lookup();
+        let mut relaxation = oracle.solver.route_relaxation();
         for path in paths {
             if Instant::now() >= deadline {
                 return Err("TimeLimit".into());
@@ -175,7 +177,7 @@ pub(super) fn collect_routes_with_plan<const D: usize>(
                 resources: vec![],
                 resource_profile: vec![],
             };
-            match problem.exact_route_feasibility_with_budget(&probe, &mut work_left, deadline) {
+            match replay.exact_route_feasibility_with_budget(&probe, &mut work_left, deadline) {
                 Some(false) => continue,
                 Some(true) => {}
                 None => return Err("Arithmetic: exact resource replay is unknown".into()),
@@ -186,16 +188,15 @@ pub(super) fn collect_routes_with_plan<const D: usize>(
             {
                 continue;
             }
-            if !oracle
-                .solver
-                .route_satisfies_relaxation(&probe.nodes, &probe.arcs)
+            if !relaxation
+                .accepts(&probe.nodes, &probe.arcs)
                 .map_err(|e| e.to_string())?
             {
                 continue;
             }
             // Never silently omit an exact-feasible path whose rounded forward
             // schedule cannot be reconstructed by the current scalar kernel.
-            let canonical = problem
+            let canonical = replay
                 .elementary_route(&probe.arcs)
                 .ok()
                 .flatten()
@@ -204,6 +205,7 @@ pub(super) fn collect_routes_with_plan<const D: usize>(
             probe.resource_profile = canonical.resource_profile;
             probe.coupled_values = canonical.coupled_values;
             if super::super::resource_groups::entries(oracle, &probe)
+                .map_err(|e| e.to_string())?
                 .iter()
                 .any(|&(_, a)| a != 0.)
             {
@@ -294,6 +296,8 @@ fn collect_paired_program_routes<const D: usize>(
     let mut stored_arcs = 0usize;
     let problem = graph;
     let mut routes = Vec::with_capacity(candidates.len());
+    let replay = problem.arc_lookup();
+    let mut relaxation = oracle.solver.route_relaxation();
     for candidate in candidates {
         if Instant::now() >= deadline {
             return Err("TimeLimit".into());
@@ -334,15 +338,14 @@ fn collect_paired_program_routes<const D: usize>(
         {
             continue;
         }
-        if !oracle
-            .solver
-            .route_satisfies_relaxation(&candidate.nodes, &candidate.arcs)
+        if !relaxation
+            .accepts(&candidate.nodes, &candidate.arcs)
             .map_err(|error| error.to_string())?
         {
             continue;
         }
         let mut remaining = max_work - work;
-        match problem.exact_route_feasibility_with_budget(&candidate, &mut remaining, deadline) {
+        match replay.exact_route_feasibility_with_budget(&candidate, &mut remaining, deadline) {
             Some(false) => {
                 work = max_work - remaining;
                 continue;
@@ -351,12 +354,13 @@ fn collect_paired_program_routes<const D: usize>(
             None => return Err("Arithmetic: paired front replay is unknown".into()),
         }
         work = max_work - remaining;
-        let route = problem
+        let route = replay
             .elementary_route(&candidate.arcs)
             .ok()
             .flatten()
             .ok_or("Arithmetic: paired route reconstruction")?;
         if super::super::resource_groups::entries(oracle, &route)
+            .map_err(|e| e.to_string())?
             .iter()
             .any(|&(_, a)| a != 0.)
         {

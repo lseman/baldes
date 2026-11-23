@@ -421,21 +421,9 @@ pub(super) fn run<const D: usize>(
         for (name, value) in &options.pricing_options {
             oracle.solver.set_option(name, *value)?;
         }
-        let equality_sink_is_free =
-            oracle
-                .network
-                .graph
-                .resources
-                .iter()
-                .enumerate()
-                .any(|(r, kind)| {
-                    let sink = oracle.network.graph.vertices[oracle.network.graph.sink].bounds[r];
-                    *kind == crate::graph::ResourceKind::Equality && sink.lower != sink.upper
-                });
-        if resource_rows::requires_forward(oracle) || equality_sink_is_free {
-            // Backward equality needs a fixed terminal value. Resource-row
-            // complements also cannot reproduce general waiting/initial usage.
-            // Apply these model contracts after caller direction options.
+        if resource_rows::requires_forward(oracle) {
+            // Resource-row complements cannot reproduce general waiting or
+            // initial usage. Apply the row contract after caller options.
             oracle
                 .solver
                 .set_option("BALDESuseBidirectionalSearch", 0.)?;

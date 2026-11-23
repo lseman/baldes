@@ -1,7 +1,7 @@
 //! Dynamic NG cycle strengthening, preserving native path/cycle priority.
-use super::{ng::PreparedNg, Graph};
+use super::{ng::local_elements, Graph};
 use crate::{invalid, Result};
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 #[derive(Clone, Debug)]
 pub struct FractionalPath {
     pub arcs: Vec<i32>,
@@ -45,29 +45,32 @@ pub struct Counts {
     pub elementary: usize,
 }
 pub fn cycles<const D: usize>(g: &Graph<D>, path: &[i32]) -> Result<Vec<Cycle>> {
-    let mut last = vec![None; g.element_count];
+    path_cycles(g, path, |id| g.arcs.iter().position(|a| a.id == id))
+}
+
+fn path_cycles<const D: usize>(
+    g: &Graph<D>,
+    path: &[i32],
+    arc_position: impl Fn(i32) -> Option<usize>,
+) -> Result<Vec<Cycle>> {
     let physical: Vec<_> = path
         .iter()
-        .map(|&id| {
-            g.arcs
-                .iter()
-                .position(|a| a.id == id)
-                .ok_or_else(|| invalid("unknown NG path arc"))
-        })
+        .map(|&id| arc_position(id).ok_or_else(|| invalid("unknown NG path arc")))
         .collect::<Result<_>>()?;
+    let mut last = vec![None; g.element_count];
+    let mut entered = Vec::new();
     let mut cycles = vec![];
     for (position, &id) in physical.iter().enumerate() {
         let a = &g.arcs[id];
         for &e in &g.vertices[a.tail].elements {
             last[e] = Some(position);
         }
-        let entered: BTreeSet<_> = g.vertices[a.head]
-            .elements
-            .iter()
-            .chain(&a.elements)
-            .copied()
-            .collect();
-        for e in entered {
+        entered.clear();
+        entered.extend_from_slice(&g.vertices[a.head].elements);
+        entered.extend_from_slice(&a.elements);
+        entered.sort_unstable();
+        entered.dedup();
+        for &e in &entered {
             if let Some(previous) = last[e] {
                 if previous != position {
                     cycles.push(Cycle {
@@ -89,13 +92,24 @@ pub fn strengthen<const D: usize>(
     paths: &[FractionalPath],
     controls: &Controls,
 ) -> Result<Counts> {
-    g.validate()?;
-    let prepared = PreparedNg::new(g)?;
+    let (counts, updated) = strengthened_graph(g, paths, controls)?;
+    if let Some(updated) = updated {
+        *g = updated;
+    }
+    Ok(counts)
+}
+
+/// Return a replacement only when the selected cycles change a memory and the
+/// resulting neighborhoods fit. Callers can retain their original memories before installing it.
+pub(crate) fn strengthened_graph<const D: usize>(
+    g: &Graph<D>,
+    paths: &[FractionalPath],
+    controls: &Controls,
+) -> Result<(Counts, Option<Graph<D>>)> {
     let mut counts = Counts::default();
-    let mut neighbourhood: Vec<BTreeSet<usize>> = prepared
-        .local_elements
-        .iter()
-        .map(|row| row.iter().copied().collect())
+    let mut neighbourhood: Vec<BTreeSet<usize>> = local_elements(g)?
+        .into_iter()
+        .map(|row| row.into_iter().collect())
         .collect();
     if controls.mode == 1 {
         let smallest = neighbourhood
@@ -107,10 +121,10 @@ pub fn strengthen<const D: usize>(
         if smallest >= controls.max_vertex_size
             || total / g.vertices.len() >= controls.max_average_size
         {
-            return Ok(counts);
+            return Ok((counts, None));
         }
     }
-    let original = g.clone();
+    let mut candidate = Cow::Borrowed(g);
     // Native mirrors through MsArc's reverse pointer, the split-depot reversal
     // (source arcs pair with sink arcs) used by symmetric execution.
     let reverse = if controls.mirror && controls.mode != 1 {
@@ -133,8 +147,14 @@ pub fn strengthen<const D: usize>(
             x.arcs.cmp(&y.arcs)
         }
     });
+    if order.is_empty() {
+        return Ok((counts, None));
+    }
+    let lookup = g.arc_lookup();
     for index in order {
-        let mut cycles = cycles(g, &paths[index].arcs)?;
+        let mut cycles = path_cycles(g, &paths[index].arcs, |id| {
+            lookup.get(id).map(|(position, _)| position)
+        })?;
         if cycles.is_empty() {
             counts.elementary += 1;
             continue;
@@ -182,19 +202,19 @@ pub fn strengthen<const D: usize>(
                 }
                 for &v in &members {
                     neighbourhood[v].insert(e);
-                    if controls.mode == 1 && !g.vertices[v].memory.contains(&e) {
-                        g.edit().vertices[v].memory.push(e);
+                    if controls.mode == 1 && !candidate.vertices[v].memory.contains(&e) {
+                        candidate.to_mut().edit().vertices[v].memory.push(e);
                     }
                 }
                 if controls.mode != 1 {
                     for &id in &cycle.arcs {
-                        if !g.arcs[id].memory.contains(&e) {
-                            g.edit().arcs[id].memory.push(e);
+                        if !candidate.arcs[id].memory.contains(&e) {
+                            candidate.to_mut().edit().arcs[id].memory.push(e);
                         }
                         if let Some(reverse) = &reverse {
                             let r = reverse[id];
-                            if !g.arcs[r].memory.contains(&e) {
-                                g.edit().arcs[r].memory.push(e);
+                            if !candidate.arcs[r].memory.contains(&e) {
+                                candidate.to_mut().edit().arcs[r].memory.push(e);
                             }
                         }
                     }
@@ -219,14 +239,14 @@ pub fn strengthen<const D: usize>(
             }
         }
     }
-    if PreparedNg::new(g).is_err() {
-        *g = original;
-        return Ok(Counts {
-            columns_forbidden: 0,
-            ..counts
-        });
+    if let Cow::Owned(updated) = candidate {
+        if local_elements(&updated).is_err() {
+            counts.columns_forbidden = 0;
+            return Ok((counts, None));
+        }
+        return Ok((counts, Some(updated)));
     }
-    Ok(counts)
+    Ok((counts, None))
 }
 /// NG memories from a distance matrix (native
 /// initializeNGmemoriesFromDistanceMatrix): each element's `size` nearest
@@ -251,18 +271,10 @@ pub fn initialize_distances<const D: usize>(
     {
         return Ok(false);
     }
-    let mut neighbourhood = vec![];
-    for e in 0..n {
-        let mut ids: Vec<_> = (0..n).collect();
-        ids.sort_by(|&a, &b| {
-            distances[e * n + a]
-                .total_cmp(&distances[e * n + b])
-                .then(a.cmp(&b))
-        });
-        ids.truncate(size.min(n));
-        ids.sort_unstable();
-        neighbourhood.push(ids);
-    }
+    let neighbourhood: Vec<_> = distances
+        .chunks_exact(n)
+        .map(|row| super::ng::nearest_elements(n, size, None, |id| row[id]))
+        .collect();
     let mut changed = false;
     for vertex in &mut g.edit().vertices {
         let mut memory = BTreeSet::new();

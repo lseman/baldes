@@ -23,31 +23,32 @@ impl BucketGraph {
         for (i, &v) in order.iter().enumerate() {
             internal[v] = i;
         }
-        let main = g
-            .main_resource
-            .filter(|&r| r < g.resources.len())
-            .or_else(|| {
-                g.resources
-                    .iter()
-                    .position(|k| *k == crate::graph::ResourceKind::Disposable)
-            })
-            .unwrap_or(0);
+        // Halfway bounds require a nondecreasing axis. A signed equality
+        // resource stays on each label, even when it cannot index the grid.
+        let disposable = g.main_disposable_resource();
+        let preferred = g.main_resource.or(disposable).unwrap_or(0);
+        let main = if g.resources.get(preferred) == Some(&crate::graph::ResourceKind::Equality)
+            && g.arcs.iter().all(|arc| arc.consumption[preferred] >= 0.)
+        {
+            Some(preferred)
+        } else {
+            disposable
+        };
         let mut resource_slots: Vec<_> = g
             .resources
             .iter()
             .enumerate()
             .filter_map(|(r, k)| {
-                (r == main
+                (Some(r) == main
                     || (*k == crate::graph::ResourceKind::Disposable
-                        && g.arcs.iter().all(|arc| arc.consumption[r] >= 0.)
-                        && steps.get(r).copied().unwrap_or(0.) > 1e-6))
-                    .then_some(r)
+                        && steps.get(r).copied().unwrap_or(0.) > 1e-6
+                        && g.arcs.iter().all(|arc| arc.consumption[r] >= 0.)))
+                .then_some(r)
             })
             .collect();
-        // Resource dimensions and indexing axes are independent. Always retain
-        // the designated main resource, including when its index exceeds one.
+        // Retain the main axis even when its resource index exceeds one.
         if g.resources.len() > 2 {
-            if let Some(axis) = resource_slots.iter().position(|&r| r == main) {
+            if let Some(axis) = resource_slots.iter().position(|&r| Some(r) == main) {
                 resource_slots.swap(0, axis);
             }
         }
@@ -158,24 +159,28 @@ impl BucketGraph {
         // Prepared paired vertex domains are independent of their arc windows:
         // in particular, native reduction leaves the sink lower bound intact.
         // Other axes use the incoming window hull before source widening.
-        for v in 0..n {
-            for r in 0..resource_slots.len() {
-                if paired_domains.is_some() && r == 0 {
-                    continue;
+        let mut tightened_arrival_upper = false;
+        if paired_domains.is_none() && !resource_slots.is_empty() {
+            let mut incoming = vec![[(f64::INFINITY, f64::NEG_INFINITY); 2]; n];
+            for (i, arc) in g.traversable_arcs() {
+                let head = &mut incoming[internal[arc.head]];
+                for (r, (lo, hi)) in head.iter_mut().enumerate().take(resource_slots.len()) {
+                    *lo = lo.min(arc_lower[i][r]);
+                    *hi = hi.max(arc_upper[i][r]);
                 }
-                let mut incoming_lower = f64::INFINITY;
-                let mut incoming_upper = f64::NEG_INFINITY;
-                for (i, a) in g.arcs.iter().enumerate() {
-                    if internal[a.head] == v {
-                        incoming_lower = incoming_lower.min(arc_lower[i][r]);
-                        incoming_upper = incoming_upper.max(arc_upper[i][r]);
+            }
+            for (v, hull) in incoming.iter().enumerate() {
+                for (r, &(lo, hi)) in hull.iter().enumerate().take(resource_slots.len()) {
+                    if lo.is_finite() {
+                        lower[v][r] = lower[v][r].max(lo);
                     }
-                }
-                if incoming_lower.is_finite() {
-                    lower[v][r] = lower[v][r].max(incoming_lower);
-                }
-                if incoming_upper.is_finite() {
-                    upper[v][r] = upper[v][r].min(incoming_upper);
+                    if hi.is_finite() {
+                        tightened_arrival_upper |= hi < upper[v][r]
+                            && v != 0
+                            && g.resources[resource_slots[r]]
+                                == crate::graph::ResourceKind::Disposable;
+                        upper[v][r] = upper[v][r].min(hi);
+                    }
                 }
             }
         }
@@ -214,7 +219,11 @@ impl BucketGraph {
                 upper[0][r] = upper[n - 1][r];
             }
         }
-        let mut arc_order: Vec<_> = (0..g.arcs.len()).collect();
+        let mut arc_order: Vec<_> = if g.excluded_arcs.is_none() {
+            (0..g.arcs.len()).collect()
+        } else {
+            g.traversable_arcs().map(|(i, _)| i).collect()
+        };
         arc_order.sort_by_key(|&a| {
             (
                 internal[g.arcs[a].tail],
@@ -239,6 +248,7 @@ impl BucketGraph {
             forward: Direction::default(),
             backward: Direction::default(),
             bidirectional,
+            tightened_arrival_upper,
             dimensions,
             paired_vertices: paired_domains
                 .as_ref()
@@ -284,7 +294,7 @@ impl BucketGraph {
         {
             return Ok(());
         }
-        let mut unit = [1_000_000_000i64; 2];
+        let mut unit = [1_000_000_000u64; 2];
         // Keep scaled integers exact in both the conversion and the later
         // conversion back to f64. Large resource windows need not fit i32.
         const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_992.;
@@ -298,7 +308,7 @@ impl BucketGraph {
                     if !scaled.is_finite() || scaled.abs() > MAX_EXACT_INTEGER {
                         return Err(invalid("bucket grid unit overflows integer domain"));
                     }
-                    unit[r] = gcd(unit[r], scaled as i64);
+                    unit[r] = gcd(unit[r], (scaled as i64).unsigned_abs());
                 }
             }
         }
@@ -308,7 +318,7 @@ impl BucketGraph {
                 if !scaled.is_finite() || scaled.abs() > MAX_EXACT_INTEGER {
                     return Err(invalid("arc grid unit overflows integer domain"));
                 }
-                unit[r] = gcd(unit[r], scaled as i64);
+                unit[r] = gcd(unit[r], (scaled as i64).unsigned_abs());
             }
         }
         let last = self.order.len() - 1;
@@ -340,6 +350,36 @@ impl BucketGraph {
         Ok(())
     }
 
+    /// A backward disposable label records the latest admissible arrival.
+    /// A complete prefix must enter through one of this vertex's incoming
+    /// windows, which can end earlier than its ordinary vertex upper bound.
+    #[inline]
+    pub(crate) fn restrict_backward_arrival<const D: usize>(
+        &self,
+        g: &Graph<D>,
+        vertex: usize,
+        resources: &mut crate::graph::ResourceValues<D>,
+    ) -> Option<()> {
+        if !self.tightened_arrival_upper || vertex == g.source {
+            return Some(());
+        }
+        let internal = self.internal[vertex];
+        for (axis, &slot) in self.resource_slots.iter().enumerate() {
+            let upper = self.upper[internal][axis];
+            if resources[slot] > upper
+                && g.resources[slot] == crate::graph::ResourceKind::Disposable
+            {
+                resources[slot] = g.project_resource(
+                    vertex,
+                    slot,
+                    g.vertices[vertex].bounds[slot],
+                    upper,
+                    false,
+                )?;
+            }
+        }
+        Some(())
+    }
     // Both take `q` element by element through selects: indexing it with a
     // runtime slot keeps the array in memory, and reloading it right after
     // its two scalar stores stalls on store forwarding in the labeling loop.

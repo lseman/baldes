@@ -417,7 +417,7 @@ fn solve_child<const D: usize>(
     )?;
     let node = prepared.as_ref().unwrap_or(node);
     *early = if options.master_heuristic.is_some() {
-        master_heuristic::retained_witness(node)?.filter(|w| w.0 < best)
+        witness::retained_witness(node)?.filter(|w| w.0 < best)
     } else {
         None
     };

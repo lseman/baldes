@@ -102,9 +102,8 @@ pub(super) fn apply<const D: usize>(
             .map(|entry| entry.resource)
             .chain(
                 kernel
-                    .paired_associated_costs()
-                    .iter()
-                    .map(|&(resource, _)| resource),
+                    .paired_associated_cost()
+                    .map(|(resource, _)| resource),
             )
             .chain(
                 kernel

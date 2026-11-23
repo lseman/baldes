@@ -47,6 +47,8 @@ pub struct BucketGraph {
     pub forward: Direction,
     pub backward: Direction,
     pub bidirectional: bool,
+    // A disposable grid axis ends earlier than its ordinary vertex domain.
+    tightened_arrival_upper: bool,
     pub dimensions: usize,
     /// Paired indexing owns one base axis; absent entries have no supplied
     /// domain and cannot lie on a complete path. No scalar slot is fabricated.
@@ -119,7 +121,7 @@ impl BucketGraph {
         self.versions.current.store(self.version, Ordering::Relaxed);
     }
 }
-fn gcd(mut a: i64, mut b: i64) -> i64 {
+fn gcd(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
         let r = a % b;
         a = b;

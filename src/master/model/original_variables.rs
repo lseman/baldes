@@ -1,4 +1,6 @@
 //! Compile original variable associations into the physical pricing model.
+mod reporting;
+
 use super::*;
 use crate::master::preprocessing::Bounds;
 use std::collections::BTreeSet;
@@ -77,14 +79,12 @@ pub struct AggregateVariableBranching {
 #[derive(Clone)]
 struct ActivitySource {
     kernel: Arc<crate::graph::coupled::CoupledKernel>,
-    arcs: HashMap<i32, usize>,
     recorded_match: Arc<dyn Fn(&[usize], f64) -> Result<bool> + Send + Sync>,
 }
 impl std::fmt::Debug for ActivitySource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ActivitySource")
             .field("kernel", &self.kernel)
-            .field("arcs", &self.arcs)
             .finish_non_exhaustive()
     }
 }
@@ -95,7 +95,7 @@ pub struct PricingVariableRegistry {
     variables: Vec<OriginalPricingVariable>,
     registration_order: HashMap<(i32, i32), usize>,
     branches: Vec<MappedBranchVariable>,
-    graph_arcs: HashMap<i32, HashSet<i32>>,
+    arc_positions: HashMap<i32, HashMap<i32, usize>>,
     costs: Arc<Vec<OriginalVariableCosts>>,
     activity_sources: HashMap<i32, ActivitySource>,
 }
@@ -165,7 +165,7 @@ pub fn compile_pricing_variables<const D: usize>(
     variables.sort_by_key(|v| (v.network, v.id));
     let mut seen = HashSet::new();
     let mut branches = vec![];
-    let mut graph_arcs = HashMap::new();
+    let mut arc_positions = HashMap::new();
     let mut activity_bindings = HashSet::new();
     let mut resource_costs = HashMap::<i32, BTreeMap<usize, f64>>::new();
     for variable in &mut variables {
@@ -184,16 +184,15 @@ pub fn compile_pricing_variables<const D: usize>(
             return Err(invalid("invalid or duplicate original pricing variable"));
         }
         let network = &mut problem.networks[position];
-        let arcs: HashMap<_, _> = network
-            .graph
-            .arcs
-            .iter()
-            .enumerate()
-            .map(|(p, a)| (a.id, p))
-            .collect();
-        graph_arcs
-            .entry(variable.network)
-            .or_insert_with(|| arcs.keys().copied().collect());
+        let arcs = arc_positions.entry(variable.network).or_insert_with(|| {
+            network
+                .graph
+                .arcs
+                .iter()
+                .enumerate()
+                .map(|(position, arc)| (arc.id, position))
+                .collect::<HashMap<_, _>>()
+        });
         if let Some(resource) = variable.accumulated_resource {
             if !variable.arcs.is_empty() || !activity_bindings.insert((variable.network, resource))
             {
@@ -260,7 +259,7 @@ pub fn compile_pricing_variables<const D: usize>(
             resource_costs
                 .entry(variable.network)
                 .or_default()
-                .insert(resource, if paired { 1. } else { variable.cost });
+                .insert(resource, variable.cost);
             continue;
         }
         let setters: BTreeMap<_, _> = variable.arcs.iter().copied().collect();
@@ -291,7 +290,7 @@ pub fn compile_pricing_variables<const D: usize>(
             if !cost.is_finite() {
                 return Err(invalid("original-variable arc cost overflow"));
             }
-            network.graph.arc_mut(id)?.cost = cost;
+            network.graph.edit().arcs[position].cost = cost;
             for &(row, value) in &variable.entries {
                 let value = coefficient * value;
                 if !value.is_finite() {
@@ -312,21 +311,6 @@ pub fn compile_pricing_variables<const D: usize>(
             .collect();
         coefficients.extend(assignments);
         graph.set_coupled_objective_coefficients(&coefficients.into_iter().collect::<Vec<_>>())?;
-    }
-    for network in &mut problem.networks {
-        let paired_costs = variables
-            .iter()
-            .filter(|variable| variable.network == network.id)
-            .filter_map(|variable| {
-                variable
-                    .accumulated_resource
-                    .filter(|&resource| activity_rows::paired(&network.graph, resource))
-                    .map(|resource| (resource, variable.cost))
-            })
-            .collect::<Vec<_>>();
-        if !paired_costs.is_empty() {
-            network.graph.set_paired_associated_costs(&paired_costs)?;
-        }
     }
     problem.validate()?;
     for cost in &mut costs {
@@ -364,13 +348,6 @@ pub fn compile_pricing_variables<const D: usize>(
                                 .is_some())
                         })
                     },
-                    arcs: network
-                        .graph
-                        .arcs
-                        .iter()
-                        .enumerate()
-                        .map(|(position, arc)| (arc.id, position))
-                        .collect(),
                 },
             )
         })
@@ -381,7 +358,7 @@ pub fn compile_pricing_variables<const D: usize>(
             variables,
             registration_order,
             branches,
-            graph_arcs,
+            arc_positions,
             costs: Arc::new(costs),
             activity_sources,
         },
@@ -396,6 +373,14 @@ impl PricingVariableRegistry {
     }
     pub fn variables(&self) -> &[OriginalPricingVariable] {
         &self.variables
+    }
+
+    fn variable(&self, network: i32, id: i32) -> Option<&OriginalPricingVariable> {
+        let position = self
+            .variables
+            .binary_search_by_key(&(network, id), |v| (v.network, v.id))
+            .ok()?;
+        Some(&self.variables[position])
     }
 
     /// Resolve original identities into verified grouped-box requests. Bounds
@@ -416,9 +401,7 @@ impl PricingVariableRegistry {
                 return Err(invalid("duplicate original-variable box"));
             }
             let variable = self
-                .variables
-                .iter()
-                .find(|v| v.network == bound.network && v.id == bound.id)
+                .variable(bound.network, bound.id)
                 .ok_or_else(|| invalid("unknown original-variable box identity"))?;
             additions.push(GroupedVariableBound {
                 variable: variable.clone(),
@@ -459,9 +442,7 @@ impl PricingVariableRegistry {
                 continue;
             };
             let variable = self
-                .variables
-                .iter()
-                .find(|v| v.network == network && v.id == term.id)
+                .variable(network, term.id)
                 .ok_or_else(|| invalid("unknown branching expression variable"))?;
             if let Some(resource) = variable.accumulated_resource {
                 let paired = self.activity_sources.get(&network).is_some_and(|source| {
@@ -672,157 +653,6 @@ impl PricingVariableRegistry {
         options.branching_registry.register_batch(registrations)?;
         self.configure_pricing(&mut options.node);
         Ok(())
-    }
-
-    /// Enclose an original activity at the reported LP point, including fixed
-    /// route copies. This is a primal expression, never a pricing certificate.
-    /// Routes must use the compiled model's original physical arc IDs.
-    pub fn activity<const D: usize>(
-        &self,
-        network: i32,
-        id: i32,
-        output: &Output<D>,
-    ) -> Result<Bounds> {
-        self.activity_from_columns(
-            network,
-            id,
-            output
-                .routes
-                .iter()
-                .zip(&output.values)
-                .map(|(r, &q)| OriginalColumn {
-                    network: r.network,
-                    arcs: &r.route.arcs,
-                    coupled_values: Some(&r.route.coupled_values),
-                    quantity: q,
-                })
-                .chain(output.fixed_routes.iter().map(|f| OriginalColumn {
-                    network: f.route.network,
-                    arcs: &f.route.route.arcs,
-                    coupled_values: Some(&f.route.route.coupled_values),
-                    quantity: f.quantity,
-                })),
-        )
-    }
-
-    /// Reconstruct an activity from original physical paths, including restored
-    /// tree or enumeration witnesses. Each tuple is (network, arc IDs, quantity).
-    pub fn activity_from_paths<'a>(
-        &self,
-        network: i32,
-        id: i32,
-        paths: impl IntoIterator<Item = (i32, &'a [i32], f64)>,
-    ) -> Result<Bounds> {
-        self.activity_from_columns(
-            network,
-            id,
-            paths
-                .into_iter()
-                .map(|(network, arcs, quantity)| OriginalColumn {
-                    network,
-                    arcs,
-                    coupled_values: None,
-                    quantity,
-                }),
-        )
-    }
-
-    /// Enclose a primal expression using selected column values where needed.
-    pub fn activity_from_columns<'a>(
-        &self,
-        network: i32,
-        id: i32,
-        columns: impl IntoIterator<Item = OriginalColumn<'a>>,
-    ) -> Result<Bounds> {
-        let variable = self
-            .variables
-            .iter()
-            .find(|v| v.network == network && v.id == id)
-            .ok_or_else(|| invalid("unknown original pricing variable"))?;
-        let coefficients: HashMap<_, _> = variable.arcs.iter().copied().collect();
-        let mut upper = crate::master::numerics::ExactSum::default();
-        let mut negative_lower = crate::master::numerics::ExactSum::default();
-        for OriginalColumn {
-            arcs,
-            coupled_values,
-            quantity,
-            ..
-        } in columns
-            .into_iter()
-            .filter(|column| column.network == network && column.quantity != 0.)
-        {
-            if let Some(resource) = variable.accumulated_resource {
-                let source = &self.activity_sources[&network];
-                let path = arcs
-                    .iter()
-                    .map(|id| {
-                        source.arcs.get(id).copied().ok_or_else(|| {
-                            invalid("original activity uses an unknown physical arc")
-                        })
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                let value = if matches!(
-                    source.kernel.definitions().get(resource),
-                    Some(crate::graph::coupled::CoupledResource::PairedFront { .. })
-                ) {
-                    let selected = coupled_values.ok_or_else(|| {
-                        invalid("paired activity reporting requires selected column values")
-                    })?;
-                    let matches = if source.kernel.machine_paired_join_complete() {
-                        match selected {
-                            [(index, value)]
-                                if source.kernel.retained_paired_machine_resource()
-                                    == Some(*index) =>
-                            {
-                                (source.recorded_match)(&path, *value)?
-                            }
-                            _ => false,
-                        }
-                    } else {
-                        source.kernel.selected_paired_values(&path)?.as_deref() == Some(selected)
-                    };
-                    if !matches {
-                        return Err(invalid("paired activity column values do not match the compiled resource program"));
-                    }
-                    selected
-                        .iter()
-                        .find(|(index, _)| *index == resource)
-                        .map(|(_, value)| *value)
-                        .ok_or_else(|| invalid("missing selected paired value"))?
-                } else {
-                    source.kernel.accumulated_activity(resource, &path)?
-                };
-                upper
-                    .product_upper(quantity, value)
-                    .ok_or_else(|| invalid("original activity overflow"))?;
-                negative_lower
-                    .product_upper(-quantity, value)
-                    .ok_or_else(|| invalid("original activity overflow"))?;
-                continue;
-            }
-            for arc in arcs {
-                if !self.graph_arcs[&network].contains(arc) {
-                    return Err(invalid(
-                        "original-variable activity uses an unknown physical arc",
-                    ));
-                }
-                let coefficient = coefficients.get(arc).copied().unwrap_or(0.);
-                upper
-                    .product_upper(quantity, coefficient)
-                    .ok_or_else(|| invalid("original-variable activity overflow"))?;
-                negative_lower
-                    .product_upper(-quantity, coefficient)
-                    .ok_or_else(|| invalid("original-variable activity overflow"))?;
-            }
-        }
-        Ok(Bounds {
-            lower: -negative_lower
-                .upper()
-                .ok_or_else(|| invalid("original-variable activity overflow"))?,
-            upper: upper
-                .upper()
-                .ok_or_else(|| invalid("original-variable activity overflow"))?,
-        })
     }
 }
 

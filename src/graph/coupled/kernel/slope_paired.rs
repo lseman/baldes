@@ -31,7 +31,6 @@ pub(super) struct BaseWindows {
 
 #[derive(Clone, Debug)]
 pub(super) struct PreparedSlopePaired {
-    pub(super) objective_coefficient: f64,
     arc_count: usize,
     waiting_windows: Option<std::sync::Arc<[Window]>>,
     machine_inputs: Option<Arc<[PreparedMachineArc]>>,
@@ -46,8 +45,7 @@ pub(super) struct PreparedSlopePaired {
 }
 impl PartialEq for PreparedSlopePaired {
     fn eq(&self, b: &Self) -> bool {
-        self.objective_coefficient == b.objective_coefficient
-            && self.arc_count == b.arc_count
+        self.arc_count == b.arc_count
             && waiting_windows_equal(
                 self.waiting_windows.as_deref(),
                 b.waiting_windows.as_deref(),
@@ -602,7 +600,6 @@ impl PreparedSlopePaired {
 
     pub(super) fn new(arc_count: usize, mode: PairedResourceMode) -> Result<Self> {
         Ok(Self {
-            objective_coefficient: 1.,
             arc_count,
             waiting_windows: None,
             machine_inputs: None,
@@ -618,9 +615,6 @@ impl PreparedSlopePaired {
     }
     pub(super) fn has_costs(&self) -> bool {
         self.mode != PairedResourceMode::Feasibility
-    }
-    pub(super) fn uses_unscaled_final_value(&self) -> bool {
-        self.has_costs() && self.objective_coefficient == 1.
     }
     pub(super) fn base_window_snapshot(&self) -> Option<&BaseWindows> {
         self.base_windows.as_ref()
@@ -693,7 +687,6 @@ impl PreparedSlopePaired {
         arc: usize,
         forward: bool,
         scale: f64,
-        source_scale: f64,
     ) -> Result<Option<SlopeLabel>> {
         let input = self
             .machine_inputs
@@ -763,7 +756,7 @@ impl PreparedSlopePaired {
         let objective = if self.mode == PairedResourceMode::Feasibility || scale == 0. {
             0.
         } else {
-            self.final_objective(next.key(), source_scale)?
+            self.final_objective(next.key(), scale)?
         };
         Ok(Some(SlopeLabel {
             front: Some(front),
@@ -791,10 +784,10 @@ impl PreparedSlopePaired {
     }
 
     pub(super) fn final_objective(&self, value: f64, scale: f64) -> Result<f64> {
-        if !self.has_costs() || scale == 0. || self.objective_coefficient == 0. {
+        if !self.has_costs() || scale == 0. {
             return Ok(0.);
         }
-        finite(value * finite(scale * self.objective_coefficient)?)
+        finite(value * scale)
     }
 
     pub(super) fn extend(
@@ -814,8 +807,7 @@ impl PreparedSlopePaired {
                 "paired native front program is not prepared",
             ));
         }
-        let weighted = finite(scale * self.objective_coefficient)?;
-        self.extend_machine(old, arc, forward, weighted, scale)
+        self.extend_machine(old, arc, forward, finite(scale)?)
     }
 }
 impl CoupledLabelState {

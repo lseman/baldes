@@ -9,6 +9,7 @@ fn assert_reference(graph: &Graph<2>) {
     let expected = reference::PreparedNg::new(graph).unwrap();
     assert_eq!(actual.vertex_bits, expected.vertex_bits);
     assert_eq!(actual.local_elements, expected.local_elements);
+    assert_eq!(local_elements(graph).unwrap(), expected.local_elements);
     for (a, b) in actual
         .forward
         .iter()
@@ -98,7 +99,9 @@ fn preparation_preserves_highest_available_local_memory_bit() {
 
 #[test]
 fn compact_element_sets_match_reference_across_word_and_domain_boundaries() {
-    for universe in [0, 1, 15, 16, 63, 64, 65, 127, 128, 129, 257] {
+    for universe in [
+        0, 1, 15, 16, 63, 64, 65, 127, 128, 129, 255, 256, 257, 512, 1024,
+    ] {
         for seed in 0..12_usize {
             let mut graph = Graph::<2>::new(6, 0).unwrap();
             graph.edit().grouped = true;
@@ -151,6 +154,12 @@ fn compact_element_sets_match_reference_across_word_and_domain_boundaries() {
     }
 }
 
+fn assert_preparation_error(graph: &Graph<2>) {
+    let expected = reference::PreparedNg::new(graph).err().unwrap().message;
+    assert_eq!(PreparedNg::new(graph).unwrap_err().message, expected);
+    assert_eq!(local_elements(graph).unwrap_err().message, expected);
+}
+
 #[test]
 fn compact_and_sparse_preparation_preserve_capacity_and_invalid_id_errors() {
     for universe in [128, 129] {
@@ -161,16 +170,31 @@ fn compact_and_sparse_preparation_preserve_capacity_and_invalid_id_errors() {
             vertex.memory = (0..=NG_MEMORY_CAPACITY).collect();
         }
         graph.add_arc(0, 3, 0.).unwrap();
-        assert_eq!(
-            PreparedNg::new(&graph).err().unwrap().message,
-            reference::PreparedNg::new(&graph).err().unwrap().message
-        );
+        assert_preparation_error(&graph);
         for vertex in &mut graph.edit().vertices {
             vertex.memory = vec![universe];
         }
-        assert_eq!(
-            PreparedNg::new(&graph).err().unwrap().message,
-            reference::PreparedNg::new(&graph).err().unwrap().message
-        );
+        assert_preparation_error(&graph);
+    }
+}
+
+#[test]
+fn nearest_element_selection_preserves_priority_distance_and_id_ties() {
+    let distances = [2., 1., 1., 3., f64::INFINITY, 0.];
+    for own in [None, Some(3)] {
+        for limit in 0..=distances.len() + 1 {
+            let mut expected: Vec<_> = (0..distances.len()).collect();
+            expected.sort_by(|&a, &b| {
+                (Some(a) != own)
+                    .cmp(&(Some(b) != own))
+                    .then_with(|| distances[a].total_cmp(&distances[b]))
+                    .then(a.cmp(&b))
+            });
+            expected.truncate(limit);
+            expected.sort_unstable();
+            let mut actual = nearest_elements(distances.len(), limit, own, |i| distances[i]);
+            actual.sort_unstable();
+            assert_eq!(actual, expected);
+        }
     }
 }

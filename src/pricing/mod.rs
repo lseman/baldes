@@ -10,6 +10,8 @@ mod presence;
 mod relaxation;
 pub mod restrictions;
 mod route_search;
+mod route_validation;
+pub use route_validation::RouteRelaxation;
 mod solve;
 mod universe;
 mod variable_costs;
@@ -61,9 +63,8 @@ pub struct Solver<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
     /// 1 drops cost from label dominance (resources and ng only). Not set by
     /// `BALDESlabelDominanceStrategy`; that option's strategy 1 is partial dominance.
     pub dominance_mode: i32,
-    accumulated_branches: Vec<restrictions::AccumulatedResourceBranch>,
-    accumulated_original_bounds: Vec<(i32, usize, Option<crate::graph::Window>, bool)>,
-    ng_baseline: Option<(Vec<Vec<usize>>, Vec<Vec<usize>>)>,
+    resource_branches: restrictions::accumulated_resource::ResourceBranches,
+    ng_baseline: Option<Arc<relaxation::NgBaseline>>,
     pub variable_costs: Vec<f64>,
     raw_arc_costs: Option<Vec<f64>>,
     arc_cost_scratch: Vec<f64>,

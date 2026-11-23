@@ -194,7 +194,7 @@ fn resource_enforcement_switch_preserves_master_profiles_and_safe_completion() {
         }
     );
     assert_eq!(
-        super::super::resource_groups::entries(oracle, &retained.route)[0].1,
+        super::super::resource_groups::entries(oracle, &retained.route).unwrap()[0].1,
         if ACCUMULATED_RESOURCE_IN_PRICING {
             0.
         } else {

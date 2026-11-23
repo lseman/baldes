@@ -33,43 +33,90 @@ fn nonnegative_packing<const D: usize>(state: &State<D>, packing_row: usize) -> 
     })
 }
 
-pub(super) fn entries<const D: usize>(oracle: &Oracle<D>, route: &Route) -> Vec<(usize, f64)> {
+pub(super) fn entries<const D: usize>(
+    oracle: &Oracle<D>,
+    route: &Route,
+) -> Result<Vec<(usize, f64)>> {
     oracle
         .resource_groups
         .iter()
-        .map(|(row, group)| (*row, group.coefficient(route, false)))
+        .map(|(row, group)| {
+            let coefficient = if !crate::master::branching::ACCUMULATED_RESOURCE_IN_PRICING
+                && oracle.network.graph.resources[group.resource()]
+                    == crate::graph::ResourceKind::Equality
+            {
+                equality_violation(oracle, route, group)?
+            } else {
+                group.coefficient(route, false)
+            };
+            Ok((*row, coefficient))
+        })
         .collect()
 }
 
-fn windows_graph<const D: usize>(oracle: &Oracle<D>) -> Result<(Graph<D>, HashSet<i32>)> {
-    let mut graph = oracle.network.graph.as_ref().clone();
-    let mut blocked = HashSet::new();
-    if crate::master::branching::ACCUMULATED_RESOURCE_IN_PRICING {
-        for (_, group) in &oracle.resource_groups {
-            group.install(&mut graph)?;
-            blocked.extend(
-                group
-                    .arcs()
-                    .iter()
-                    .copied()
-                    .filter(|&a| group.additive(a) != 0.),
-            );
+// In master-only mode this row decides membership. An equality resource
+// cannot wait, and rounding its profile can reverse the branch decision.
+fn equality_violation<const D: usize>(
+    oracle: &Oracle<D>,
+    route: &Route,
+    group: &AccumulatedResourceGroupBranch,
+) -> Result<f64> {
+    let member = |id: &i32| group.arcs().binary_search(id).is_ok();
+    let Some(last) = route.arcs.iter().rposition(member) else {
+        return Ok(0.);
+    };
+    let graph = &oracle.network.graph;
+    let r = group.resource();
+    let boundary = group.boundary();
+    let arithmetic = || incomplete("exact equality-resource branch activity is unavailable");
+    let mut arrival = crate::master::numerics::ExactSum::default();
+    arrival
+        .add(graph.root_resource(r, true).ok_or_else(arithmetic)?)
+        .ok_or_else(arithmetic)?;
+    for id in &route.arcs[..=last] {
+        let position = *oracle
+            .index
+            .get(id)
+            .ok_or_else(|| invalid("unknown resource group route arc"))?;
+        arrival
+            .add(graph.arcs[position].consumption[r])
+            .ok_or_else(arithmetic)?;
+        if member(id) {
+            let order = arrival.compare(boundary).ok_or_else(arithmetic)?;
+            if (group.upper() && order.is_lt()) || (!group.upper() && order.is_gt()) {
+                return Ok(1.);
+            }
         }
     }
-    synchronization::install_windows(oracle, &mut graph, &mut blocked);
-    Ok((graph, blocked))
+    Ok(0.)
+}
+
+fn windows_graph<const D: usize>(oracle: &Oracle<D>) -> Result<Cow<'_, Graph<D>>> {
+    let mut graph = Cow::Borrowed(oracle.network.graph.as_ref());
+    if crate::master::branching::ACCUMULATED_RESOURCE_IN_PRICING {
+        for (_, group) in &oracle.resource_groups {
+            group.install(graph.to_mut(), &oracle.index)?;
+        }
+    }
+    if !oracle.synchronized_windows.is_empty() {
+        synchronization::install_windows(oracle, graph.to_mut());
+    }
+    Ok(graph)
 }
 
 pub(super) fn domain_graph<const D: usize>(oracle: &Oracle<D>) -> Result<Cow<'_, Graph<D>>> {
-    if (oracle.resource_groups.is_empty()
-        || !crate::master::branching::ACCUMULATED_RESOURCE_IN_PRICING)
-        && oracle.synchronized_windows.is_empty()
-    {
-        return Ok(Cow::Borrowed(&oracle.network.graph));
+    let mut graph = windows_graph(oracle)?;
+    if crate::master::branching::ACCUMULATED_RESOURCE_IN_PRICING {
+        let blocked: HashSet<i32> = oracle
+            .resource_groups
+            .iter()
+            .flat_map(|(_, group)| group.blocked_arcs().iter().copied())
+            .collect();
+        if !blocked.is_empty() {
+            graph.to_mut().exclude_arcs(|arc| blocked.contains(&arc.id));
+        }
     }
-    let (mut graph, blocked) = windows_graph(oracle)?;
-    graph.edit().arcs.retain(|a| !blocked.contains(&a.id));
-    Ok(Cow::Owned(graph))
+    Ok(graph)
 }
 
 /// Residual activity-zero proofs constrain future copies, not routes already
@@ -79,8 +126,8 @@ pub(super) fn residual_domain_graph<const D: usize>(
 ) -> Result<Cow<'_, Graph<D>>> {
     let mut graph = domain_graph(oracle)?;
     if !oracle.resource_groups.is_empty() && oracle.proved_zero_arcs.iter().any(|&v| v) {
-        graph.to_mut().edit().arcs.retain(|a| {
-            !oracle
+        graph.to_mut().exclude_arcs(|a| {
+            oracle
                 .proved_zero_arcs
                 .get(oracle.index[&a.id])
                 .copied()
@@ -122,6 +169,7 @@ impl<const D: usize> NodeSnapshot<D> {
     /// across all networks and static variables. Both children include t-1e-6.
     /// The parent is unchanged, including on validation or backend failure.
     /// Master-only mode preserves original schedules and pricing windows.
+    /// Its equality-resource rows compare exact cumulative consumption.
     /// Pricing mode also tightens windows and refreshes inherited schedules.
     /// Re-timing a disposable axis with resource-load rows requires a complete
     /// universe, so their original path coefficients remain unchanged.
@@ -189,12 +237,13 @@ impl<const D: usize> NodeSnapshot<D> {
             )?;
             group.validate_support(
                 &oracle.network.graph,
+                &oracle.index,
                 &state.shared_rows,
                 &oracle.network.arc_entries,
                 &oracle.network.route_entries,
             )?;
-            let graph = windows_graph(oracle)?.0;
-            prepared.push((member.network, group.prepare(&graph)?));
+            let graph = windows_graph(oracle)?;
+            prepared.push((member.network, group.prepare(&graph, &oracle.index)?));
         }
         let shared = state.shared_rows.len();
         let mut node = self.with_row(
@@ -213,14 +262,15 @@ impl<const D: usize> NodeSnapshot<D> {
                 .unwrap();
             if crate::master::branching::ACCUMULATED_RESOURCE_IN_PRICING {
                 for &arc in group.arcs() {
-                    oracle
-                        .solver
-                        .add_accumulated_resource_branch(AccumulatedResourceBranch {
+                    oracle.solver.add_accumulated_resource_branch_at(
+                        AccumulatedResourceBranch {
                             arc,
                             resource,
                             threshold,
                             upper,
-                        })?;
+                        },
+                        oracle.index[&arc],
+                    )?;
                 }
             }
             oracle.resource_groups.push((shared, group));

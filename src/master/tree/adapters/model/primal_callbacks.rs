@@ -154,11 +154,7 @@ pub(super) fn validate_point<const D: usize>(
     integer_routes: bool,
 ) -> Result<Option<IntegerWitness>> {
     for fixed in &mut solution.routes {
-        if !fixed.quantity.is_finite()
-            || fixed.quantity <= 0.
-            || integer_routes && fixed.quantity.fract() != 0.
-            || fixed.quantity > 9_007_199_254_740_992.
-        {
+        if !lifecycle::valid_route_quantity(fixed.quantity, integer_routes) {
             return Ok(None);
         }
         let Some(oracle) = node
@@ -169,22 +165,13 @@ pub(super) fn validate_point<const D: usize>(
         else {
             return Ok(None);
         };
-        let mut nodes = vec![oracle.network.graph.source as i32];
-        let mut tail = oracle.network.graph.source;
-        for id in &fixed.route.route.arcs {
-            let Some(&index) = oracle.index.get(id) else {
-                return Ok(None);
-            };
-            let arc = &oracle.network.graph.arcs[index];
-            if arc.tail != tail {
-                return Ok(None);
-            }
-            tail = arc.head;
-            nodes.push(tail as i32);
-        }
-        if tail != oracle.network.graph.sink {
+        let Some(nodes) =
+            witness::physical_nodes(&oracle.network.graph, &fixed.route.route.arcs, |id| {
+                oracle.index.get(&id).copied()
+            })
+        else {
             return Ok(None);
-        }
+        };
         fixed.route.route.nodes = nodes;
     }
     let mut provided = HashMap::new();
@@ -200,26 +187,7 @@ pub(super) fn validate_point<const D: usize>(
     if !provided.is_empty() {
         return Ok(None);
     }
-    let Some(scheduled) = synchronization::witness(&node.state, &solution.routes)? else {
-        return Ok(None);
-    };
-    solution.routes = scheduled;
-    // Recompute reported costs as well as the certified upward objective.
-    for fixed in &mut solution.routes {
-        let oracle = node
-            .state
-            .oracles
-            .iter()
-            .find(|o| o.network.id == fixed.route.network)
-            .unwrap();
-        if !lifecycle::integer_route_feasible(oracle, &fixed.route.route)? {
-            return Ok(None);
-        }
-        fixed.route.route.original_cost = original_costs::route_cost(oracle, &fixed.route.route)?;
-        fixed.route.route.cost = fixed.route.route.original_cost;
-    }
-    Ok(validate_routes(&node.state, &solution.routes, &mut values)?
-        .map(|cost| (cost, solution.routes, values)))
+    witness::external_witness(&node.state, solution.routes, values)
 }
 
 pub(super) fn run<const D: usize>(

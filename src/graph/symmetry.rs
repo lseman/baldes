@@ -2,31 +2,43 @@
 use super::buckets::BucketGraph;
 use super::{Graph, ResourceKind};
 pub fn reverse_arcs<const D: usize>(g: &Graph<D>) -> Option<Vec<usize>> {
-    let mut reverse = vec![];
+    let endpoints = |a: &super::Arc<D>| {
+        if a.tail == g.source && a.head != g.source {
+            (a.head, g.sink)
+        } else if a.tail != g.sink && a.head == g.sink {
+            (g.source, a.tail)
+        } else {
+            (a.head, a.tail)
+        }
+    };
+    let compatible = |a: &super::Arc<D>, b: &super::Arc<D>| {
+        a.cost == b.cost
+            && g.excluded_arcs
+                .as_ref()
+                .is_none_or(|ids| ids.contains(&a.id) == ids.contains(&b.id))
+    };
+    // Directed routing graphs often fail on the first depot arc. Avoid
+    // allocating an index when that single match already disproves symmetry.
+    if let Some(first) = g.arcs.first() {
+        let key = endpoints(first);
+        let opposite = g.arcs.iter().find(|a| (a.tail, a.head) == key)?;
+        if !compatible(first, opposite) {
+            return None;
+        }
+    }
+    let mut positions = std::collections::HashMap::with_capacity(g.arcs.len());
+    for (i, a) in g.arcs.iter().enumerate() {
+        if positions.insert((a.tail, a.head), i).is_some() {
+            return None;
+        }
+    }
+    let mut reverse = Vec::with_capacity(g.arcs.len());
     for a in &g.arcs {
-        if g.arcs
-            .iter()
-            .filter(|b| b.tail == a.tail && b.head == a.head)
-            .count()
-            != 1
-        {
+        let &i = positions.get(&endpoints(a))?;
+        if !compatible(a, &g.arcs[i]) {
             return None;
         }
-        let mut tail = a.tail;
-        let mut head = a.head;
-        if tail == g.source && head != g.source {
-            tail = g.sink;
-        } else if tail != g.sink && head == g.sink {
-            head = g.source;
-        }
-        let b = g
-            .arcs
-            .iter()
-            .position(|b| b.tail == head && b.head == tail)?;
-        if a.cost != g.arcs[b].cost {
-            return None;
-        }
-        reverse.push(b);
+        reverse.push(i);
     }
     Some(reverse)
 }
@@ -169,3 +181,7 @@ pub fn depot_mask<const D: usize>(g: &Graph<D>) -> [u64; 16] {
     }
     mask
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/graph/symmetry.rs"]
+mod tests;

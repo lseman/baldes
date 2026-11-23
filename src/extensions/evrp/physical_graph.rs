@@ -101,6 +101,7 @@ impl Problem {
         }
         let mut arcs = Vec::new();
         let mut served = Vec::new();
+        let mut append = graph.arc_appender();
         for (from, row) in self.travel.iter().enumerate() {
             if from != self.depot && matches!(self.locations[from].kind, LocationKind::Depot) {
                 continue;
@@ -115,14 +116,13 @@ impl Problem {
                     continue;
                 }
                 let head = if to == self.depot { n } else { to };
-                let id = graph.add_arc(from, head, travel.cost)?;
-                let arc = graph.arc_mut(id)?;
-                arc.reduced_cost =
+                let reduced_cost =
                     travel.cost - duals[to] - if from == self.depot { fleet_dual } else { 0. };
-                arc.consumption[0] = 1.;
-                if let LocationKind::Customer { demand } = self.locations[to].kind {
-                    arc.consumption[1] = demand;
-                }
+                let demand = match self.locations[to].kind {
+                    LocationKind::Customer { demand } => demand,
+                    _ => 0.,
+                };
+                append.push(from, head, travel.cost, reduced_cost, [1., demand].into())?;
                 // Boolean state: a customer sets it to one; other stops
                 // preserve it. The sink accepts only an already-set state.
                 let points = if head == n {

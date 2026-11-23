@@ -22,8 +22,10 @@ pub use primal_callbacks::{
 };
 pub(super) mod proposals;
 mod time_windows;
+mod witness;
 use crate::master::{tree::TreeStatus, LpMaster};
 use std::time::Duration;
+pub(super) use witness::{replay_integer_witness, validate_routes};
 
 const DEFAULT_OPEN_NODE_LIMIT: usize = 1000;
 
@@ -170,7 +172,10 @@ pub struct ModelTreeOptions {
     pub time_window_selection: Option<usize>,
     /// Caller-validated integer solution (for example a heuristic one) and
     /// its full objective, including any recourse paid by master variables.
-    /// The objective is the initial incumbent; the routes are its witness.
+    /// Search derives synchronized service decisions from the selected routes
+    /// and uses the replayed objective. A zero search budget returns the supplied
+    /// objective after checking route quantities, physical paths and the copies
+    /// already fixed in a resumed snapshot.
     pub initial_solution: Option<(f64, Vec<FixedRoute>)>,
 }
 /// Native `RestrictedMasterIpHeuristic` controls.
@@ -346,147 +351,12 @@ impl<const D: usize> NodeSnapshot<D> {
             },
             tolerance,
         )?;
-        let retained = match &self.state.pricing_witness {
-            Some(witness) => {
-                let mut values = witness.2.clone();
-                validate_routes(&self.state, &witness.1, &mut values)?
-                    .map(|objective| (objective, witness.1.clone(), values))
-            }
-            None => None,
-        };
+        let retained = witness::retained_witness(self)?;
         Ok(match (current, retained) {
             (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
             (a, b) => a.or(b),
         })
     }
-}
-
-pub(super) fn replay_integer_witness<const D: usize>(
-    state: &State<D>,
-    master: &ClpMaster,
-    metadata: impl Fn(usize) -> Option<i32>,
-    tolerance: f64,
-) -> Result<Option<IntegerWitness>> {
-    replay_rounded_witness(state, master, metadata, tolerance)
-}
-
-fn replay_rounded_witness<const D: usize>(
-    state: &State<D>,
-    master: &ClpMaster,
-    metadata: impl Fn(usize) -> Option<i32>,
-    tolerance: f64,
-) -> Result<Option<IntegerWitness>> {
-    if !master.solved() {
-        return Ok(None);
-    }
-    let mut routes = state.fixed_routes.clone();
-    let mut master_values: Vec<_> = state.master_variables.iter().map(|v| (v.id, 0.)).collect();
-    for (column, &value) in master.values().iter().enumerate() {
-        let tag = metadata(column);
-        let static_variable = tag.and_then(master_variables::decode);
-        let continuous = match static_variable {
-            Some((index, _)) => match state.master_variables.get(index) {
-                Some(variable) => !variable.integer,
-                None => return Ok(None),
-            },
-            None => false,
-        };
-        let quantity = if continuous { value } else { value.round() };
-        if !value.is_finite()
-            || (value - quantity).abs() > tolerance
-            || quantity < 0.
-            || quantity > 9_007_199_254_740_992.
-        {
-            return Ok(None);
-        }
-        if quantity == 0. {
-            continue;
-        }
-        if quantity > master.upper[column] {
-            return Ok(None);
-        }
-        let Some(tag) = tag.filter(|tag| *tag != -1) else {
-            return Ok(None);
-        };
-        if let Some((index, sign)) = static_variable {
-            master_values[index].1 += sign * quantity;
-            continue;
-        }
-        let Some(route) = usize::try_from(tag)
-            .ok()
-            .and_then(|tag| state.routes.get(tag))
-        else {
-            return Ok(None);
-        };
-        routes.push(FixedRoute {
-            route: route.as_ref().clone(),
-            quantity,
-        });
-    }
-    if let Some(scheduled) = synchronization::witness(state, &routes)? {
-        routes = scheduled;
-    } else {
-        return Ok(None);
-    }
-    Ok(validate_routes(state, &routes, &mut master_values)?
-        .map(|objective| (objective, routes, master_values)))
-}
-
-pub(super) fn validate_routes<const D: usize>(
-    state: &State<D>,
-    routes: &[FixedRoute],
-    master_values: &mut [(i32, f64)],
-) -> Result<Option<f64>> {
-    if synchronization::witness(state, routes)?.is_none() {
-        return Ok(None);
-    }
-    let Some((mut rows, mut objective, counts)) = bounds::witness_contributions(state, routes)?
-    else {
-        return Ok(None);
-    };
-    // Theta variables only reflect the optimality cuts separated so far. An
-    // integer route set must pay its exact recourse: raise each anchor's
-    // Theta to at least its routes' exact excess, so the cut rows hold and the
-    // claimed objective bounds the true cost.
-    if let Some(theta) = separation::recourse_theta(state, routes)? {
-        for (id, excess) in theta {
-            match master_values.iter_mut().find(|(v, _)| *v == id) {
-                Some((_, value)) => *value = value.max(excess),
-                None => return Ok(None),
-            }
-        }
-    }
-    if !master_variables::witness(state, master_values, &mut rows, &mut objective) {
-        return Ok(None);
-    }
-    for (activity, row) in rows.iter_mut().zip(&state.shared_rows) {
-        if activity.add(-row.rhs).is_none() {
-            return Ok(None);
-        }
-        let sign = activity.sign();
-        if match row.sense {
-            RowSense::Equal => sign != 0.,
-            RowSense::LessEqual => sign > 0.,
-            RowSense::GreaterEqual => sign < 0.,
-        } {
-            return Ok(None);
-        }
-    }
-    for (count, oracle) in counts.iter().zip(&state.oracles) {
-        let mut lower = count.clone();
-        let mut upper = count.clone();
-        if lower.add(-oracle.total_multiplicity.lower).is_none()
-            || lower.sign() < 0.
-            || oracle.total_multiplicity.upper.is_finite()
-                && (upper.add(-oracle.total_multiplicity.upper).is_none() || upper.sign() > 0.)
-        {
-            return Ok(None);
-        }
-    }
-    let Some(objective) = objective.upper() else {
-        return Ok(None);
-    };
-    Ok(Some(objective))
 }
 
 /// Best-bound assignment tree. Each child prices all its networks and carries
@@ -926,52 +796,22 @@ fn solve_split<const D: usize>(
         greedy_nodes: 0,
         restricted_mip_calls: 0,
     };
-    if let Some((cost, routes)) = &options.initial_solution {
-        if !cost.is_finite() {
-            return Err(invalid("initial solution cost"));
+    let mut initial_solution = options.initial_solution.take();
+    if let Some((cost, routes)) = &mut initial_solution {
+        witness::prepare_initial_routes(&start, *cost, routes)?;
+    }
+    if options.node_limit == 0 || options.time_limit.is_zero() {
+        result.status = if options.node_limit == 0 {
+            TreeStatus::NodeLimit
+        } else {
+            TreeStatus::TimeLimit
+        };
+        // With no search, return the caller-validated witness and its supplied
+        // objective. A running search installs an incumbent only after replay.
+        if let Some((cost, routes)) = initial_solution {
+            result.incumbent = cost;
+            result.routes = routes;
         }
-        result.incumbent = *cost;
-        // Rebuild each supplied route's visits from its arcs, so reported
-        // routes never carry caller node lists; unknown arcs are rejected.
-        // Original-model feasibility is validated after the root solve.
-        result.routes = routes
-            .iter()
-            .map(|fixed| {
-                let graph = match &start {
-                    Start::Fresh(problem, _) => problem
-                        .networks
-                        .iter()
-                        .find(|n| n.id == fixed.route.network)
-                        .map(|n| &n.graph),
-                    Start::Snapshot(node) => node
-                        .state
-                        .oracles
-                        .iter()
-                        .find(|o| o.network.id == fixed.route.network)
-                        .map(|o| &*o.network.graph),
-                }
-                .ok_or_else(|| invalid("initial solution network"))?;
-                let mut nodes = vec![graph.source as i32];
-                for id in &fixed.route.route.arcs {
-                    let arc = graph
-                        .arcs
-                        .iter()
-                        .find(|a| a.id == *id)
-                        .ok_or_else(|| invalid("initial solution arc"))?;
-                    nodes.push(arc.head as i32);
-                }
-                let mut replayed = fixed.clone();
-                replayed.route.route.nodes = nodes;
-                Ok(replayed)
-            })
-            .collect::<Result<Vec<_>>>()?;
-    }
-    if options.node_limit == 0 {
-        result.status = TreeStatus::NodeLimit;
-        return Ok(result);
-    }
-    if options.time_limit.is_zero() {
-        result.status = TreeStatus::TimeLimit;
         return Ok(result);
     }
     let node_options = |remaining: Duration| {
@@ -983,7 +823,6 @@ fn solve_split<const D: usize>(
         node.cg.time_limit = node.cg.time_limit.min(remaining);
         node
     };
-    let initial_routes = result.routes.clone();
     let configured = node_options(deadline.saturating_duration_since(Instant::now()));
     let root = match start {
         Start::Fresh(problem, variables) => {
@@ -1021,28 +860,8 @@ fn solve_split<const D: usize>(
             node.solve(configured)?
         }
     };
-    if let Some((supplied_cost, _)) = &options.initial_solution {
-        let mut zero_master: Vec<_> = root
-            .snapshot
-            .state
-            .master_variables
-            .iter()
-            .map(|variable| (variable.id, 0.))
-            .collect();
-        let validated = validate_routes(&root.snapshot.state, &initial_routes, &mut zero_master)?
-            .ok_or_else(|| {
-            invalid("initial tree solution is not feasible in the original model")
-        })?;
-        if validated > supplied_cost + 1e-6 + 1e-10 * validated.abs().max(supplied_cost.abs()) {
-            return Err(invalid(
-                "initial tree solution objective understates its replayed cost",
-            ));
-        }
-        if validated <= result.incumbent {
-            result.incumbent = validated;
-            result.routes = initial_routes;
-            result.master_values = zero_master;
-        }
+    if let Some((cost, routes)) = initial_solution {
+        witness::install_initial(&root.snapshot.state, cost, routes, &mut result)?;
     }
     let base_depth = root.snapshot.state.node_depth;
     let mut subtree_history = options

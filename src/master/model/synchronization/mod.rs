@@ -4,7 +4,7 @@ use super::*;
 use crate::{graph::ResourceKind, master::preprocessing::Bounds};
 use serde::{Deserialize, Serialize};
 mod witness;
-pub(super) use witness::witness;
+pub(super) use witness::schedule;
 
 /// One occurrence of a synchronized job in a pricing network. Multiplicity
 /// represents distinct interchangeable vehicles, so two copies of a route may
@@ -170,13 +170,9 @@ pub(super) fn prepare<const D: usize>(
     Ok(services)
 }
 
-/// Apply branch windows to a replay graph. Impossible vertices lose incoming
-/// arcs, while valid intersections retain physical IDs and disjoint windows.
-pub(super) fn install_windows<const D: usize>(
-    oracle: &Oracle<D>,
-    graph: &mut Graph<D>,
-    blocked: &mut HashSet<i32>,
-) {
+/// Apply branch windows without moving arcs. Coupled resources associate
+/// their transitions with physical arc positions throughout replay.
+pub(super) fn install_windows<const D: usize>(oracle: &Oracle<D>, graph: &mut Graph<D>) {
     for &(v, r, window) in &oracle.synchronized_windows {
         let old = graph.vertices[v].bounds[r];
         let lower = old.lower.max(window.lower);
@@ -184,7 +180,11 @@ pub(super) fn install_windows<const D: usize>(
         if lower <= upper {
             graph.edit().vertices[v].bounds[r] = Window { lower, upper };
         } else {
-            blocked.extend(graph.arcs.iter().filter(|a| a.head == v).map(|a| a.id));
+            // These two windows are disjoint. Their intersection blocks each
+            // arrival while preserving every other arc's coupled transitions.
+            for arc in graph.edit().arcs.iter_mut().filter(|a| a.head == v) {
+                arc.bounds[r] = Some(window);
+            }
         }
     }
 }

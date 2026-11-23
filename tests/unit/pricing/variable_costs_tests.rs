@@ -656,7 +656,7 @@ fn batch_correction_index_preserves_sparse_and_duplicate_id_lookup() {
     let mut solver = model();
     solver.cache_variable_costs(&[1e-9]).unwrap();
     let priced = solver.price_phase(0, 8, false).unwrap();
-    assert!(solver.correction_arc_index().is_none());
+    assert_eq!(solver.graph.arc_lookup().get(0).unwrap().0, 0);
     let mut routes = priced.columns;
     for arc in &mut solver.graph.edit().arcs {
         arc.id += 100;
@@ -669,11 +669,11 @@ fn batch_correction_index_preserves_sparse_and_duplicate_id_lookup() {
     solver.graph.edit().arcs.reverse();
     let duplicate = solver.graph.arcs[0].clone();
     solver.graph.edit().arcs.push(duplicate);
-    let index = solver.correction_arc_index().unwrap();
+    let index = solver.graph.arc_lookup();
     for route in &routes {
         assert_eq!(
             solver
-                .corrected_bound_indexed(route.cost, route, Some(&index))
+                .corrected_bound_indexed(route.cost, route, &index)
                 .unwrap(),
             solver.corrected_bound(route.cost, route).unwrap()
         );

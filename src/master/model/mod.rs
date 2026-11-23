@@ -269,6 +269,14 @@ pub struct NetworkRoute {
     pub route: Route,
 }
 
+impl NetworkRoute {
+    fn same_path_and_selection(&self, other: &Self) -> bool {
+        self.network == other.network
+            && self.route.arcs == other.route.arcs
+            && self.route.coupled_values == other.route.coupled_values
+    }
+}
+
 #[derive(Debug)]
 pub struct Output<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
     pub master: cg::Output,

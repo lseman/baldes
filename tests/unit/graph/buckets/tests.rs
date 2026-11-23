@@ -71,6 +71,28 @@ fn standard_bucket_graph_components_match_native_model() {
 }
 
 #[test]
+fn automatic_bucket_width_is_positive_for_negative_resource_windows() {
+    use super::{BucketGraph, Graph};
+    let mut graph = Graph::<1>::new(3, 1).unwrap();
+    graph.add_arc(0, 1, -2.).unwrap();
+    graph.add_arc(1, 2, -3.).unwrap();
+    for (lo, hi, width) in [(-6., -4., 2.), (-3., -1., 1.), (-1., 1., 1.)] {
+        for v in 0..3 {
+            graph.set_bounds(v, 0, lo, hi).unwrap();
+        }
+        let automatic = BucketGraph::prepare(&graph, [0.], 100, true).unwrap();
+        assert_eq!(automatic.step[0], width);
+        let explicit = BucketGraph::prepare(&graph, [width], 100, true).unwrap();
+        for forward in [true, false] {
+            assert_eq!(
+                automatic.direction(forward).corners,
+                explicit.direction(forward).corners
+            );
+        }
+    }
+}
+
+#[test]
 fn automatic_grid_supports_large_resource_windows() {
     use super::{BucketGraph, Graph};
     let mut graph = Graph::<2>::new(3, 1).unwrap();
@@ -378,4 +400,55 @@ fn automatic_grid_preserves_large_scaled_window_precision() {
     // The captured reference binary converts the scaled window to i32 and
     // obtains 8_800.0048; retaining the exact grid unit avoids that overflow.
     assert_ne!(grid.step[0].to_bits(), 8_800.0048_f64.to_bits());
+}
+
+#[cfg(feature = "clp")]
+#[test]
+fn successive_arc_exclusions_preserve_branch_grid_positions_and_window_hulls() {
+    use super::{BucketGraph, Graph};
+    use crate::graph::coupled::CoupledResource;
+    use crate::Window;
+
+    let mut graph = Graph::<2>::new(3, 2).unwrap();
+    for v in 0..3 {
+        for r in 0..2 {
+            graph.set_bounds(v, r, 0., 10.).unwrap();
+        }
+    }
+    for (id, lo, hi) in [(13, 0., 4.), (29, 3., 7.), (37, 6., 10.)] {
+        graph.add_arc_with_id(id, 0, 1, 0.).unwrap();
+        let arc = graph.arc_mut(id).unwrap();
+        arc.bounds[0] = Some(Window::new(lo, hi).unwrap());
+        arc.bounds[1] = Some(Window::new(10. - hi, 10. - lo).unwrap());
+    }
+    graph.add_arc_with_id(41, 1, 2, 0.).unwrap();
+    graph
+        .set_coupled_resources(&[CoupledResource::Selection {
+            initial: 1,
+            allowed: vec![1; 4],
+            vertices: vec![],
+            relaxed: false,
+        }])
+        .unwrap();
+
+    let route = graph.elementary_route(&[13, 41]).unwrap().unwrap();
+    let mut branch = graph.clone();
+    branch.exclude_arcs(|a| a.id == 13);
+    let mut descendant = branch.clone();
+    descendant.exclude_arcs(|a| a.id == 37);
+    assert!(!branch.same_topology(&descendant));
+    assert_eq!(descendant.exact_route_feasibility(&route), Some(false));
+    assert!(descendant.elementary_route(&route.arcs).unwrap().is_none());
+    assert!(branch.elementary_route(&[37, 41]).unwrap().is_some());
+    assert!(graph.elementary_route(&route.arcs).unwrap().is_some());
+    for scalar_relaxation in [false, true] {
+        if scalar_relaxation {
+            descendant.set_coupled_resources(&[]).unwrap();
+        }
+        let grid = BucketGraph::prepare(&descendant, [2., 2.], 8, true).unwrap();
+        let head = grid.internal[1];
+        assert_eq!(grid.lower[head], [3., 3.]);
+        assert_eq!(grid.upper[head], [7., 7.]);
+        assert_eq!(grid.arc_order, [1, 3]);
+    }
 }

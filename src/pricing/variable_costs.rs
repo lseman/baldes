@@ -92,9 +92,9 @@ impl<const D: usize> Solver<D> {
         {
             let mut answer = self.price_phase(index, maximum, false)?;
             if !answer.columns.is_empty() {
-                let index = self.correction_arc_index();
+                let index = self.graph.arc_lookup();
                 for route in &mut answer.columns {
-                    route.cost = self.corrected_bound_indexed(route.cost, route, index.as_ref())?;
+                    route.cost = self.corrected_bound_indexed(route.cost, route, &index)?;
                 }
                 // The first route is the cached search's best, not necessarily
                 // the raw minimum. This result never certifies a bound.
@@ -242,31 +242,26 @@ impl<const D: usize> Solver<D> {
     /// Correct one cached route's value. This is a route-specific correction,
     /// not a lower bound on routes discarded by rounded pricing.
     pub fn corrected_bound(&self, bound: f64, route: &crate::Route) -> Result<f64> {
-        self.corrected_bound_indexed(bound, route, None)
-    }
-
-    fn correction_arc_index(&self) -> Option<crate::graph::lookup::ArcLookup<'_, D>> {
-        self.graph.sparse_arc_lookup()
+        self.corrected_bound_indexed(
+            bound,
+            route,
+            &crate::graph::lookup::ArcLookup::new(&self.graph),
+        )
     }
 
     fn corrected_bound_indexed(
         &self,
         mut bound: f64,
         route: &crate::Route,
-        index: Option<&crate::graph::lookup::ArcLookup<'_, D>>,
+        index: &crate::graph::lookup::ArcLookup<'_, D>,
     ) -> Result<f64> {
         if self.variable_costs.is_empty() && self.raw_arc_costs.is_none() {
             return Ok(bound);
         }
         for &id in &route.arcs {
-            // Ordinary graphs assign arc IDs by position. Check that invariant
-            // before using it: imported or physically filtered graphs can have
-            // sparse IDs, and graph storage is publicly mutable.
-            let arc = index
-                .and_then(|index| index.get(id))
-                .or_else(|| self.graph.arc_by_id(id))
+            let (position, arc) = index
+                .get(id)
                 .ok_or_else(|| invalid("unknown functor route arc"))?;
-            let (position, arc) = arc;
             let mut raw = self
                 .raw_arc_costs
                 .as_ref()

@@ -200,3 +200,81 @@ fn paired_associated_coefficients_keep_unit_raw_pricing_and_weighted_original_co
         }
     }
 }
+
+#[test]
+fn paired_owner_updates_share_arc_programs_and_preserve_explicit_unit_registration() {
+    let mut graph = Graph::<2>::new(2, 0).unwrap();
+    graph.add_arc(0, 1, 0.).unwrap();
+    graph
+        .set_coupled_resources(&[CoupledResource::PairedFront {
+            mode: PairedResourceMode::CostUnbounded,
+        }])
+        .unwrap();
+    let original = graph.clone();
+    let programs = original.coupled_kernel().unwrap().transitions.arcs.clone();
+    for value in [-2., 0., 1.] {
+        graph
+            .set_coupled_objective_coefficients(&[(0, value)])
+            .unwrap();
+        let kernel = graph.coupled_kernel().unwrap();
+        assert_eq!(kernel.paired_associated_cost, Some((0, value)));
+        assert_eq!(kernel.objective_coefficients.as_ref(), [1.]);
+        assert!(std::sync::Arc::ptr_eq(&programs, &kernel.transitions.arcs));
+        let identity = kernel.identity.clone();
+        graph
+            .set_coupled_objective_coefficients(&[(0, value)])
+            .unwrap();
+        for invalid in [vec![(0, 1.), (0, 2.)], vec![(1, 0.)], vec![(0, f64::NAN)]] {
+            assert!(graph.set_coupled_objective_coefficients(&invalid).is_err());
+        }
+        assert!(std::sync::Arc::ptr_eq(
+            &identity,
+            &graph.coupled_kernel().unwrap().identity
+        ));
+    }
+    assert!(original
+        .coupled_kernel()
+        .unwrap()
+        .paired_associated_cost
+        .is_none());
+    graph.set_coupled_objective_coefficients(&[]).unwrap();
+    assert!(graph
+        .coupled_kernel()
+        .unwrap()
+        .paired_associated_cost
+        .is_none());
+}
+
+#[cfg(feature = "clp")]
+#[test]
+fn overflowing_owner_charge_preserves_the_raw_pricing_certificate_and_its_budget() {
+    let cases: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/coupled/metasolver-paired-preparation.json"
+    ))
+    .unwrap();
+    let mut problem =
+        crate::master::model::format::Model::from_json(&cases["cases"][0]["model"].to_string())
+            .unwrap()
+            .problem::<2>()
+            .unwrap();
+    let graph = &mut problem.networks[0].graph;
+    let path = [1, 2];
+    let initial = graph.coupled_kernel().unwrap();
+    let mut expected_work = 100_000;
+    let expected = initial.certify_pricing_with_budget(&path, &mut expected_work, None);
+    assert_eq!(expected, Some((true, [3., 3.])));
+    graph
+        .set_coupled_objective_coefficients(&[(0, f64::MAX)])
+        .unwrap();
+    let priced = graph.coupled_kernel().unwrap();
+    let mut work = 100_000;
+    assert_eq!(
+        priced.certify_pricing_with_budget(&path, &mut work, None),
+        expected
+    );
+    assert_eq!(work, expected_work);
+    assert!(priced.certify(&path).is_none());
+    assert!(priced
+        .certify_pricing_with_budget(&path, &mut 0, None)
+        .is_none());
+}

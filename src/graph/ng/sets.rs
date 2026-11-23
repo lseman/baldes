@@ -1,107 +1,47 @@
-//! Temporary ordered element sets used only during NG preparation.
-use std::collections::{btree_set, BTreeSet};
+//! Ordered global element sets. Graph validation bounds the domain at 1024.
+#[derive(Clone, Copy)]
+pub(super) struct ElementSet<const WORDS: usize>([u128; WORDS]);
 
-pub(super) trait ElementSet: Clone + Default + FromIterator<usize> {
-    type Elements<'a>: Iterator<Item = usize>
-    where
-        Self: 'a;
-    fn elements(&self) -> Self::Elements<'_>;
-    fn cardinality(&self) -> usize;
-    fn extend_set(&mut self, other: &Self);
-    fn extend_domain(&mut self, size: usize);
-    fn intersect_set(&self, other: &Self) -> Self;
-    fn extend_intersection(&mut self, first: &Self, second: &Self);
-}
-
-impl ElementSet for BTreeSet<usize> {
-    type Elements<'a> = std::iter::Copied<btree_set::Iter<'a, usize>>;
-    #[inline]
-    fn elements(&self) -> Self::Elements<'_> {
-        self.iter().copied()
-    }
-    #[inline]
-    fn cardinality(&self) -> usize {
-        self.len()
-    }
-    #[inline]
-    fn extend_set(&mut self, other: &Self) {
-        self.extend(other.iter().copied());
-    }
-    #[inline]
-    fn extend_domain(&mut self, size: usize) {
-        self.extend(0..size);
-    }
-    #[inline]
-    fn intersect_set(&self, other: &Self) -> Self {
-        self.intersection(other).copied().collect()
-    }
-    #[inline]
-    fn extend_intersection(&mut self, first: &Self, second: &Self) {
-        self.extend(first.intersection(second).copied());
+impl<const WORDS: usize> Default for ElementSet<WORDS> {
+    fn default() -> Self {
+        Self([0; WORDS])
     }
 }
 
-/// The ID domain is bounded by the caller; local NG capacity is independent.
-#[derive(Clone, Copy, Default)]
-pub(super) struct CompactSet(u128);
-impl CompactSet {
-    pub(super) const CAPACITY: usize = u128::BITS as usize;
+impl<const WORDS: usize> ElementSet<WORDS> {
+    pub(super) fn insert(&mut self, id: usize) {
+        self.0[id / 128] |= 1 << (id % 128);
+    }
+
+    pub(super) fn elements(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().enumerate().flat_map(|(index, &word)| {
+            let mut bits = word;
+            std::iter::from_fn(move || {
+                if bits == 0 {
+                    return None;
+                }
+                let id = index * 128 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                Some(id)
+            })
+        })
+    }
+
+    pub(super) fn intersection(&self, other: &Self) -> Self {
+        Self(std::array::from_fn(|i| self.0[i] & other.0[i]))
+    }
+
+    pub(super) fn union(&self, other: &Self) -> Self {
+        Self(std::array::from_fn(|i| self.0[i] | other.0[i]))
+    }
 }
 
-impl FromIterator<usize> for CompactSet {
-    #[inline]
+impl<const WORDS: usize> FromIterator<usize> for ElementSet<WORDS> {
     fn from_iter<T: IntoIterator<Item = usize>>(values: T) -> Self {
-        let mut bits = 0;
+        let mut set = Self::default();
         for id in values {
-            debug_assert!(id < Self::CAPACITY);
-            bits |= 1_u128 << id;
+            set.insert(id);
         }
-        Self(bits)
-    }
-}
-
-pub(super) struct Elements(u128);
-impl Iterator for Elements {
-    type Item = usize;
-    #[inline]
-    fn next(&mut self) -> Option<usize> {
-        if self.0 == 0 {
-            return None;
-        }
-        let id = self.0.trailing_zeros() as usize;
-        self.0 &= self.0 - 1;
-        Some(id)
-    }
-}
-impl ElementSet for CompactSet {
-    type Elements<'a> = Elements;
-    #[inline]
-    fn elements(&self) -> Elements {
-        Elements(self.0)
-    }
-    #[inline]
-    fn cardinality(&self) -> usize {
-        self.0.count_ones() as usize
-    }
-    #[inline]
-    fn extend_set(&mut self, other: &Self) {
-        self.0 |= other.0;
-    }
-    #[inline]
-    fn extend_domain(&mut self, size: usize) {
-        debug_assert!(size <= Self::CAPACITY);
-        self.0 |= if size == Self::CAPACITY {
-            u128::MAX
-        } else {
-            (1_u128 << size) - 1
-        };
-    }
-    #[inline]
-    fn intersect_set(&self, other: &Self) -> Self {
-        Self(self.0 & other.0)
-    }
-    #[inline]
-    fn extend_intersection(&mut self, first: &Self, second: &Self) {
-        self.0 |= first.0 & second.0;
+        set
     }
 }

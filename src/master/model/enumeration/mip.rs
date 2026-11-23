@@ -218,12 +218,9 @@ impl<const D: usize> NodeSnapshot<D> {
                     quantity: value,
                 });
             }
-            let Some(routes) = synchronization::witness(&self.state, &routes)? else {
-                return Ok(None);
-            };
             Ok(super::super::tree_adapter::validate_routes(
                 &self.state,
-                &routes,
+                &mut routes,
                 &mut master_values,
             )?
             .map(|objective| (objective, routes, master_values)))
@@ -460,19 +457,10 @@ impl<const D: usize> NodeSnapshot<D> {
                 }
                 routes.extend(self.state.fixed_routes.clone());
                 if mip.solution.is_some() {
-                    if let Some(scheduled) = synchronization::witness(&self.state, &routes)? {
-                        routes = scheduled;
-                    } else {
-                        mip.solution = None;
-                        mip.status = MipStatus::Incomplete;
-                        mip.bound = f64::NEG_INFINITY;
-                    }
-                }
-                if mip.solution.is_some() {
                     let encoded_master_values = master_values.clone();
                     if let Some(upper) = super::super::tree_adapter::validate_routes(
                         &self.state,
-                        &routes,
+                        &mut routes,
                         &mut master_values,
                     )? {
                         let objective = mip.solution.as_ref().unwrap().objective;

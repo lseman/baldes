@@ -168,7 +168,7 @@ fn network_minimum<const D: usize>(
     reaches_sink[graph.sink] = true;
     for _ in 0..graph.vertices.len() {
         let mut changed = false;
-        for (a, arc) in graph.arcs.iter().enumerate() {
+        for (a, arc) in graph.traversable_arcs() {
             if oracle
                 .proved_zero_arcs
                 .get(position(a))
@@ -198,7 +198,7 @@ fn network_minimum<const D: usize>(
     let mut cyclic = false;
     for pass in 0..graph.vertices.len() {
         let mut changed = false;
-        for (a, (arc, &weight)) in graph.arcs.iter().zip(weights.iter()).enumerate() {
+        for (a, arc) in graph.traversable_arcs() {
             // These flags have an exact original-row activity proof. They are
             // separate from heuristic or reduced-cost pricing restrictions.
             if oracle
@@ -213,7 +213,7 @@ fn network_minimum<const D: usize>(
                 continue;
             }
             if let Some(tail) = distances[arc.tail] {
-                let candidate = add(tail, weight)?;
+                let candidate = add(tail, weights[a])?;
                 if distances[arc.head].map_or(true, |previous| candidate < previous) {
                     distances[arc.head] = Some(candidate);
                     changed = true;

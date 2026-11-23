@@ -70,6 +70,7 @@ pub struct MachineArcFunctionInput<'a> {
 mod storage;
 pub use activities::CoupledPathCosts;
 use storage::StateValues;
+mod affine;
 mod transitions;
 
 mod extension;
@@ -138,11 +139,9 @@ pub struct CoupledKernel {
     cost_scale: f64,
     objective_coefficients: std::sync::Arc<[f64]>,
     // Original associated-variable charges do not scale raw paired pricing.
-    paired_associated_costs: std::sync::Arc<[(usize, f64)]>,
+    paired_associated_cost: Option<(usize, f64)>,
     paired_owner_registration_bounds: std::sync::Arc<[(usize, [f64; 2])]>,
     weighted_objective: bool,
-    nonnegative_paired_weights_only: bool,
-    negative_paired_objective: bool,
     pricing_adjustments: std::sync::Arc<[(usize, f64)]>,
     pricing_activities: std::sync::Arc<[CoupledKernel]>,
     /// Explicit MODEL domain choice, never inferred from a numerical policy.
@@ -151,9 +150,6 @@ pub struct CoupledKernel {
     /// Directional vertex masks and forgetting memory; None for exact arc-only
     /// resources, which need only the transition's arc intersection.
     selection_memory: Vec<Option<selection::PreparedSelection>>,
-    /// Physical arc heads and the source, for exact vertex masks.
-    selection_heads: std::sync::Arc<[usize]>,
-    selection_source: usize,
     /// Pickup/delivery capacity plus its tolerance: the largest admitted load.
     load_capacities: Vec<f64>,
     /// Pickup/delivery dominance tolerance, as in the capacity checks.
@@ -174,7 +170,7 @@ pub struct CoupledKernel {
     optimization: PreparedBounds,
     numeric_cost_order: dominance::NumericCostOrder,
     transitions: PreparedTransitions,
-    route_domains: domains::RouteDomains,
+    route_domains: std::sync::Arc<domains::RouteDomains>,
 }
 /// Certificate for the explicitly named alternate native machine-front model.
 /// It is not a source-control feasibility witness for a default graph. The
@@ -326,8 +322,12 @@ impl<const D: usize> Graph<D> {
     /// vertices or arcs are added. Reinstall after changing topology, terminal
     /// vertices, elementarity or physical arc vector order.
     pub fn set_coupled_resources(&mut self, definitions: &[CoupledResource]) -> Result<()> {
-        let kernel = CoupledKernel::prepare(self, definitions)?;
-        self.edit().coupled = (!definitions.is_empty()).then(|| Box::new(kernel));
+        let kernel = if definitions.is_empty() {
+            None
+        } else {
+            Some(Box::new(CoupledKernel::prepare(self, definitions)?))
+        };
+        self.edit().coupled = kernel;
         Ok(())
     }
     pub fn coupled_kernel(&self) -> Option<&CoupledKernel> {
@@ -479,11 +479,7 @@ impl<const D: usize> Graph<D> {
         {
             return Err(invalid("paired resources require the native front domain"));
         }
-        if enabled && kernel.has_negative_paired_objectives() {
-            return Err(invalid(
-                "negative paired objectives are not supported by paired front programs",
-            ));
-        }
+
         if enabled && !kernel.has_machine_front_contracts() {
             return Err(invalid(
                 "native front program domain requires native raw resources",
@@ -501,23 +497,27 @@ impl<const D: usize> Graph<D> {
             .as_ref()
             .is_some_and(|kernel| kernel.front_program_domain)
     }
-    /// Retain selection eliminations at every vertex of violating windows.
-    pub(crate) fn strengthen_selection(&mut self, arcs: &[usize]) -> bool {
-        self.edit()
-            .coupled
-            .as_mut()
-            .is_some_and(|kernel| kernel.strengthen_selection(arcs))
-    }
-    /// The reference schedule: one first window per resource, length-capped.
-    pub(crate) fn strengthen_selection_first_windows(
+    /// Tighten each route in input order. A length cap selects the first-window schedule.
+    pub(crate) fn strengthen_selection_paths<'a>(
         &mut self,
-        arcs: &[usize],
-        max_length: i64,
-    ) -> bool {
-        self.edit()
-            .coupled
-            .as_mut()
-            .is_some_and(|kernel| kernel.strengthen_selection_first_windows(arcs, max_length))
+        routes: impl Iterator<Item = &'a [usize]>,
+        first_window_limit: Option<i64>,
+    ) -> usize {
+        let Some(kernel) = self.data.coupled.as_deref_mut() else {
+            return 0;
+        };
+        let mut changed = 0;
+        for arcs in routes {
+            let tightened = match first_window_limit {
+                Some(limit) => kernel.strengthen_selection_first_windows(arcs, limit),
+                None => kernel.strengthen_selection(arcs),
+            };
+            changed += usize::from(tightened);
+        }
+        if changed != 0 {
+            self.revision = crate::graph::next_graph_revision();
+        }
+        changed
     }
     pub(crate) fn selection_relaxed(&self) -> bool {
         self.coupled_kernel()

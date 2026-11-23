@@ -257,10 +257,9 @@ impl CoupledKernel {
     pub(crate) fn paired_associated_coefficient(&self) -> f64 {
         self.retained_paired_machine_resource()
             .and_then(|resource| {
-                self.paired_associated_costs
-                    .iter()
-                    .find(|&&(index, _)| index == resource)
-                    .map(|&(_, coefficient)| coefficient)
+                self.paired_associated_cost
+                    .filter(|&(index, _)| index == resource)
+                    .map(|(_, coefficient)| coefficient)
             })
             .unwrap_or(1.)
     }
@@ -317,6 +316,7 @@ impl CoupledKernel {
         arcs: &[usize],
         work: &mut usize,
         deadline: Option<std::time::Instant>,
+        coefficient: f64,
     ) -> Option<Option<[f64; 2]>> {
         if !self.machine_paired_join_complete() {
             return None;
@@ -353,32 +353,10 @@ impl CoupledKernel {
         for index in 0..=arcs.len() {
             take(1)?;
             if let Some(suffix) = suffixes[index].as_deref() {
-                if self
-                    .join_original_objective(&prefix, suffix)
+                if let Some(cost) = self
+                    .join_original_objective_using(&prefix, suffix, Some(coefficient))
                     .ok()?
-                    .is_some()
                 {
-                    let descriptor::FrontierOutcome::Complete(selection) = self
-                        .paired_machine_join_checked(
-                            0,
-                            &prefix,
-                            suffix,
-                            descriptor::FrontierBudget::default(),
-                        )
-                    else {
-                        return None;
-                    };
-                    let cost = finite(
-                        self.cost_scale
-                            * finite(
-                                self.paired_associated_coefficient() * selection.accumulate(0.),
-                            )
-                            .ok()?,
-                    )
-                    .ok()?;
-                    if !cost.is_finite() {
-                        return None;
-                    }
                     match &mut bounds {
                         Some([lower, upper]) => {
                             *lower = lower.min(cost);

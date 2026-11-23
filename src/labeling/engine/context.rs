@@ -193,11 +193,23 @@ impl<'a, const D: usize> Context<'a, D> {
         f: &F,
         b: &B,
     ) -> (bool, f64) {
+        self.join_records(g, vertex, f, b, || self.resources_join(g, f, b))
+    }
+
+    #[inline(always)]
+    fn join_records<F: LabelData, B: LabelData>(
+        &self,
+        g: &Graph<D>,
+        vertex: usize,
+        f: &F,
+        b: &B,
+        scalar_feasible: impl Fn() -> bool,
+    ) -> (bool, f64) {
         let paired_first = g
             .coupled_kernel()
             .is_some_and(|kernel| kernel.machine_paired_join_complete());
         if !self.branching.joins(f.branch_state(), b.branch_state())
-            || (!paired_first && !self.resources_join(g, f, b))
+            || (!paired_first && !scalar_feasible())
         {
             return (false, 0.);
         }
@@ -223,7 +235,7 @@ impl<'a, const D: usize> Context<'a, D> {
         } else {
             0.
         };
-        if paired_first && !self.resources_join(g, f, b) {
+        if paired_first && !scalar_feasible() {
             return (false, 0.);
         }
         // Scalar arc sums and resource objectives have distinct rounding
@@ -378,10 +390,20 @@ impl<'a, const D: usize> Context<'a, D> {
                 .root_resource(r, root_forward)
                 .expect("validated terminal resource");
         }
-        let (feasible, cost) = if forward {
-            self.concatenate(g, g.sink, label.into(), (&root).into())
+        let (feasible, cost) = if forward && g.has_ranged_equality_sink() {
+            // The meeting state is the arrival in the sink domain. The empty
+            // suffix still uses the sink upper bound for knapsack cost.
+            self.join_records(g, g.sink, label, &root, || {
+                g.resources.iter().enumerate().all(|(r, _)| {
+                    let value = label.resources[r];
+                    let bounds = g.vertices[g.sink].bounds[r];
+                    g.project_resource(g.sink, r, bounds, value, true) == Some(value)
+                })
+            })
+        } else if forward {
+            self.concatenate_records(g, g.sink, label, &root)
         } else {
-            self.concatenate(g, g.source, (&root).into(), label.into())
+            self.concatenate_records(g, g.source, &root, label)
         };
         if feasible {
             cost
@@ -546,6 +568,10 @@ impl<'a, const D: usize> Context<'a, D> {
         let mut resources: crate::graph::ResourceValues<D> =
             crate::labeling::ScalarResourceKernel::<D>::extend_active(g, physical, q.0, forward)?
                 .into();
+        if !forward {
+            self.grid
+                .restrict_backward_arrival(g, vertex, &mut resources)?;
+        }
         let (mut coupled_state, coupled_cost) = if let Some(kernel) = g.coupled_kernel() {
             let Some(state) = from.coupled_state() else {
                 self.resource_error.store(true, Ordering::Relaxed);

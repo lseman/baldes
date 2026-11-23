@@ -102,6 +102,64 @@ fn vertex_mask_tightening_excludes_improper_routes_and_terminates() {
 }
 
 #[test]
+fn changing_route_domain_requires_reinstalling_a_kernel_after_rewiring_arcs() {
+    let mut g = graph(true);
+    g.edit().arcs[1].head = g.sink;
+    let before = g.clone();
+    let domain = crate::graph::RouteDomain::BoundedWalks { max_arcs: 4 };
+    assert!(g.set_route_domain(domain).is_err());
+    assert_eq!(g, before);
+
+    let definitions = g.coupled_kernel().unwrap().definitions().to_vec();
+    g.set_coupled_resources(&definitions).unwrap();
+    g.set_route_domain(domain).unwrap();
+    assert_eq!(g.route_domain(), domain);
+}
+
+#[test]
+fn invalid_selection_batch_keeps_prepared_memory_and_can_be_retried() {
+    use crate::graph::relaxation::FractionalPath;
+    use crate::pricing::Solver;
+    let path = |arcs| FractionalPath { arcs, value: 1. };
+
+    for schedule in [0., 1.] {
+        let mut solver = Solver::<2>::new(4, 1).unwrap();
+        solver.graph = graph(true);
+        for arc in &mut solver.graph.edit().arcs {
+            arc.id = 51 - 5 * arc.id;
+        }
+        solver
+            .set_option("BALDESselectionTighteningSchedule", schedule)
+            .unwrap();
+        solver.price_phase(0, 20, false).unwrap();
+        let original = solver.graph.clone();
+        let route = path(vec![51, 46, 41]);
+        let mut batch = vec![route.clone(); 32];
+        batch.push(path(vec![51, i32::MAX]));
+        let error = solver.strengthen_selection(&batch).unwrap_err();
+        assert_eq!(error.message, "route arc out of range");
+        assert_eq!(solver.graph, original);
+        assert!(solver.engine.is_some());
+        assert_eq!(
+            solver
+                .strengthen_selection(std::slice::from_ref(&route))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            solver
+                .graph
+                .coupled_kernel()
+                .unwrap()
+                .replay(&[0, 1, 2])
+                .unwrap(),
+            None
+        );
+        assert_eq!(solver.strengthen_selection(&[route]).unwrap(), 0);
+    }
+}
+
+#[test]
 fn forgetting_restores_prior_arc_eliminations_and_tightening_remembers_both_endpoints() {
     let mut graph = graph(true);
     let mut definitions = graph.coupled_kernel().unwrap().definitions().to_vec();
@@ -167,19 +225,31 @@ fn accepts_split(kernel: &CoupledKernel, arcs: &[usize], split: usize) -> bool {
 
 #[test]
 fn directional_vertex_masks_and_roots_match_native_primitive_cases() {
-    let g = graph(true);
-    let mut memory = PreparedSelection::new(&g, &[1, 2, 3, 2], 3, true);
-    assert_eq!(memory.root(true), 3);
-    assert_eq!(memory.root(false), 3);
     // Arc 0 goes from vertex 0 (mask 1) to vertex 1 (mask 2).
-    assert_eq!(memory.enter(1, 0, true), None);
-    assert_eq!(memory.enter(1, 0, false), Some(3));
-    assert_eq!(memory.enter(2, 0, true), Some(3));
-    memory.remembered.fill(true);
-    assert_eq!(memory.root(true), 1);
-    assert_eq!(memory.root(false), 2);
-    assert_eq!(memory.enter(1, 0, false), Some(1));
-    assert_eq!(memory.enter(3, 0, true), Some(2));
+    for relaxed in [true, false] {
+        let mut g = graph(relaxed);
+        g.set_coupled_resources(&[CoupledResource::Selection {
+            initial: 3,
+            allowed: vec![3; g.arcs.len()],
+            vertices: vec![1, 2, 3, 2],
+            relaxed,
+        }])
+        .unwrap();
+        let kernel = g.coupled_kernel().unwrap();
+        assert_eq!(kernel.root(true).selection[0], if relaxed { 3 } else { 1 });
+        assert_eq!(kernel.root(false).selection[0], if relaxed { 3 } else { 2 });
+        let enter = |domain, forward| {
+            let mut root = kernel.root(forward);
+            root.selection[0] = domain;
+            kernel
+                .extend(&root, 0, forward)
+                .unwrap()
+                .map(|(next, _)| next.selection[0])
+        };
+        assert_eq!(enter(1, true), None);
+        assert_eq!(enter(1, false), Some(if relaxed { 3 } else { 1 }));
+        assert_eq!(enter(2, true), Some(if relaxed { 3 } else { 2 }));
+    }
 }
 
 #[test]
@@ -722,5 +792,44 @@ fn first_window_memory_preserves_endpoint_constraints_at_every_join() {
                 "masks={encoded} split={split}"
             );
         }
+    }
+}
+
+#[test]
+fn all_minimal_windows_match_exhaustive_subpaths() {
+    let endpoints = [(0, 1), (1, 2), (2, 3), (3, 4)];
+    let arcs = [0, 1, 2, 3];
+    // Exhaust every assignment of a zero, one, or two-bit mask to the
+    // alternating vertices and arcs on the path.
+    for pattern in 0..4_u32.pow(9) {
+        let item = |i: usize| u64::from((pattern >> (2 * i)) & 3);
+        let vertices = [item(0), item(2), item(4), item(6), item(8)];
+        let allowed = [item(1), item(3), item(5), item(7)];
+        let masks = ExactMasks {
+            initial: 3,
+            source: 0,
+            start: vertices[0],
+            allowed: &allowed,
+            vertices: &vertices,
+            endpoints: &endpoints,
+        };
+        let feasible = |start: usize, end: usize| {
+            (2 * start..=2 * end).fold(3, |domain, i| domain & item(i)) != 0
+        };
+        let mut expected = Vec::new();
+        for end in 0..vertices.len() {
+            for start in 0..=end {
+                if !feasible(start, end)
+                    && (start == end || (feasible(start + 1, end) && feasible(start, end - 1)))
+                {
+                    expected.extend(start..=end);
+                }
+            }
+        }
+        assert_eq!(
+            violating_vertices(&masks, &arcs),
+            expected,
+            "pattern {pattern}"
+        );
     }
 }

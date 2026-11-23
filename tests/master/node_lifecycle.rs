@@ -751,6 +751,43 @@ fn child_regeneration_rechecks_ryan_foster_for_cached_columns() {
 }
 
 #[test]
+fn ng_reset_restores_memories_from_the_first_successful_strengthening() {
+    use baldes::graph::relaxation::{Controls, FractionalPath};
+
+    let mut solver = ordering_solver();
+    let path = |arcs| FractionalPath { arcs, value: 1. };
+    let counts = solver
+        .strengthen_ng(&[path(vec![0, 5])], &Controls::default())
+        .unwrap();
+    assert_eq!(counts.columns_forbidden, 0);
+    assert!(!solver.reset_ng());
+
+    solver.graph.set_ng(2, &[2, 3]).unwrap();
+    let original = solver.graph.clone();
+    for mode in [1, 2] {
+        let counts = solver
+            .strengthen_ng(
+                &[path(vec![0, 1, 4, 5])],
+                &Controls {
+                    mode,
+                    ..Controls::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(counts.columns_forbidden, 1);
+    }
+    assert!(solver.graph.vertices[2].memory.contains(&1));
+    assert!(solver.graph.arcs[1].memory.contains(&1));
+    let mut child = solver.fork_for_node();
+    assert!(child.reset_ng());
+    assert_eq!(child.graph, original);
+    assert_ne!(child.graph, solver.graph);
+    assert!(solver.reset_ng());
+    assert_eq!(solver.graph, original);
+    assert!(!solver.reset_ng());
+}
+
+#[test]
 fn ng_strengthening_cannot_stamp_a_stale_resource_grid_as_current() {
     use baldes::graph::relaxation::{Controls, FractionalPath};
     let mut solver = ordering_solver();

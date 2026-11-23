@@ -280,6 +280,7 @@ impl Problem {
         let mut durations = vec![];
         let mut deviations = vec![];
         let mut windows = vec![];
+        let mut append = graph.arc_appender();
         for tail in 0..sink {
             for head in 1..=sink {
                 if tail == head
@@ -309,12 +310,10 @@ impl Problem {
                     } else {
                         0.
                     };
-                let id = graph.add_arc(tail, head, cost)?;
-                let arc = graph.arc_mut(id)?;
-                arc.consumption[0] = duration;
-                arc.reduced_cost = cost
+                let reduced_cost = cost
                     - if head <= n { duals[head - 1] } else { 0. }
                     - if tail == 0 { fleet_dual } else { 0. };
+                append.push(tail, head, cost, reduced_cost, [duration].into())?;
                 arcs.push((tail, head));
                 durations.push(duration);
                 deviations.push(deviation);
@@ -349,14 +348,9 @@ impl Problem {
                 let mut near = vec![size >= n; n];
                 if size < n {
                     let own = (1..sink).contains(&v).then(|| (v - 1) % n);
-                    let mut order: Vec<usize> = (0..n).collect();
-                    order.sort_by(|&a, &b| {
-                        (Some(a) != own)
-                            .cmp(&(Some(b) != own))
-                            .then(self.travel[v][a + 1].total_cmp(&self.travel[v][b + 1]))
-                            .then(a.cmp(&b))
-                    });
-                    for &r in &order[..size] {
+                    for r in
+                        crate::graph::ng::nearest_elements(n, size, own, |r| self.travel[v][r + 1])
+                    {
                         near[r] = true;
                     }
                 }

@@ -4,35 +4,22 @@ use super::*;
 /// Vertex masks and whole-resource memory, independently for each selection.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PreparedSelection {
-    heads: Vec<usize>,
-    tails: Vec<usize>,
-    masks: Vec<u64>,
+    masks: std::sync::Arc<[u64]>,
     initial: u64,
-    source: usize,
-    sink: usize,
     relaxed: bool,
     remembered: Vec<bool>,
 }
 impl PreparedSelection {
-    pub(super) fn new<const D: usize>(
-        g: &Graph<D>,
-        vertices: &[u64],
-        initial: u64,
-        relaxed: bool,
-    ) -> Self {
+    pub(super) fn new(vertex_count: usize, vertices: &[u64], initial: u64, relaxed: bool) -> Self {
         Self {
-            heads: g.arcs.iter().map(|a| a.head).collect(),
-            tails: g.arcs.iter().map(|a| a.tail).collect(),
             masks: if vertices.is_empty() {
-                vec![u64::MAX; g.vertices.len()]
+                vec![u64::MAX; vertex_count].into()
             } else {
-                vertices.to_vec()
+                vertices.into()
             },
             initial,
-            source: g.source,
-            sink: g.sink,
             relaxed,
-            remembered: vec![!relaxed; g.vertices.len()],
+            remembered: vec![!relaxed; vertex_count],
         }
     }
     fn at_vertex(&self, domain: u64, vertex: usize) -> u64 {
@@ -43,18 +30,12 @@ impl PreparedSelection {
             self.initial
         }
     }
-    pub(super) fn root(&self, forward: bool) -> u64 {
-        self.at_vertex(self.initial, if forward { self.source } else { self.sink })
+    pub(super) fn root(&self, vertex: usize) -> u64 {
+        self.at_vertex(self.initial, vertex)
     }
-    /// Check the arriving vertex before forgetting. Backward arcs arrive at
-    /// their tail. Arc incompatibilities are always checked before a reset.
+    /// Check the arriving vertex before forgetting earlier eliminations.
     #[inline]
-    pub(super) fn enter(&self, domain: u64, arc: usize, forward: bool) -> Option<u64> {
-        let vertex = if forward {
-            self.heads[arc]
-        } else {
-            self.tails[arc]
-        };
+    pub(super) fn enter(&self, domain: u64, vertex: usize) -> Option<u64> {
         if domain & self.masks[vertex] == 0 {
             return None;
         }
@@ -164,7 +145,7 @@ impl CoupledKernel {
     }
 
     fn selection_masks(&self) -> impl Iterator<Item = ExactMasks<'_>> {
-        let heads = &self.selection_heads;
+        let source = self.route_domains.source;
         self.definitions.iter().filter_map(move |r| match r {
             CoupledResource::Selection {
                 initial,
@@ -173,15 +154,11 @@ impl CoupledKernel {
                 ..
             } => Some(ExactMasks {
                 initial: *initial,
-                source: self.selection_source,
-                start: initial
-                    & vertices
-                        .get(self.selection_source)
-                        .copied()
-                        .unwrap_or(u64::MAX),
+                source,
+                start: initial & vertices.get(source).copied().unwrap_or(u64::MAX),
                 allowed,
                 vertices,
-                heads,
+                endpoints: &self.route_domains.endpoints,
             }),
             _ => None,
         })
@@ -195,12 +172,22 @@ struct ExactMasks<'a> {
     start: u64,
     allowed: &'a [u64],
     vertices: &'a [u64],
-    heads: &'a [usize],
+    endpoints: &'a [(usize, usize)],
 }
 impl ExactMasks<'_> {
     fn arc(&self, arc: usize) -> Option<u64> {
-        let head = *self.heads.get(arc)?;
+        let &(_, head) = self.endpoints.get(arc)?;
         Some(self.allowed.get(arc)? & self.vertices.get(head).copied().unwrap_or(u64::MAX))
+    }
+
+    fn path_vertices(&self, arcs: &[usize]) -> Option<Vec<usize>> {
+        let mut vertices = Vec::with_capacity(arcs.len() + 1);
+        vertices.push(self.source);
+        for &arc in arcs {
+            self.allowed.get(arc)?;
+            vertices.push(self.endpoints.get(arc)?.1);
+        }
+        Some(vertices)
     }
 }
 
@@ -208,16 +195,9 @@ impl ExactMasks<'_> {
 /// Interior windows start from the resource universe, without reapplying the
 /// source vertex mask. Remember both endpoints even when an arc causes failure.
 fn violating_vertices(masks: &ExactMasks<'_>, arcs: &[usize]) -> Vec<usize> {
-    let mut vertices = vec![masks.source];
-    for &arc in arcs {
-        let Some(&head) = masks.heads.get(arc) else {
-            return vec![];
-        };
-        if masks.allowed.get(arc).is_none() {
-            return vec![];
-        }
-        vertices.push(head);
-    }
+    let Some(vertices) = masks.path_vertices(arcs) else {
+        return vec![];
+    };
     let vertex_mask = |position: usize| {
         masks
             .vertices
@@ -226,23 +206,30 @@ fn violating_vertices(masks: &ExactMasks<'_>, arcs: &[usize]) -> Vec<usize> {
             .unwrap_or(u64::MAX)
     };
     let mut remembered = vec![];
+    let mut left = 0;
+    let mut domain = masks.initial;
     for end in 0..vertices.len() {
-        let mut domain = masks.initial & vertex_mask(end);
-        let mut start = end;
-        while domain != 0 && start > 0 {
-            start -= 1;
-            domain &= masks.allowed[arcs[start]] & vertex_mask(start);
+        if left < end {
+            domain &= masks.allowed[arcs[end - 1]];
         }
+        domain &= vertex_mask(end);
         if domain != 0 {
             continue;
         }
-        let mut shorter = masks.initial & vertex_mask(start);
-        for i in start..end.saturating_sub(1) {
-            shorter &= masks.allowed[arcs[i]] & vertex_mask(i + 1);
+
+        // This interval first became empty at its right endpoint. Find the
+        // latest start that still fails, retaining the feasible suffix just
+        // after that start so overlapping windows can continue from it.
+        let mut start = end;
+        let mut suffix = masks.initial & vertex_mask(end);
+        domain = masks.initial;
+        while suffix != 0 {
+            domain = suffix;
+            start -= 1;
+            suffix &= masks.allowed[arcs[start]] & vertex_mask(start);
         }
-        if start == end || shorter != 0 {
-            remembered.extend_from_slice(&vertices[start..=end]);
-        }
+        remembered.extend_from_slice(&vertices[start..=end]);
+        left = start + 1;
     }
     remembered
 }
@@ -262,11 +249,7 @@ struct FirstWindow {
 /// the universe. An individually empty arc already rejects the path and needs
 /// no additional vertex memory.
 fn first_violating_window(masks: &ExactMasks<'_>, arcs: &[usize]) -> Option<FirstWindow> {
-    let mut vertices = vec![masks.source];
-    for &arc in arcs {
-        masks.allowed.get(arc)?;
-        vertices.push(*masks.heads.get(arc)?);
-    }
+    let vertices = masks.path_vertices(arcs)?;
     let mask = |item: usize| {
         if item % 2 == 0 {
             masks

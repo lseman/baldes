@@ -673,23 +673,11 @@ pub fn reference_price<const D: usize>(g: &Graph<D>, controls: &Controls) -> Res
 /// Native bucket pricing. Equality resources with a non-fixed sink use the
 /// supported forward search, since a backward equality routing is undefined.
 pub fn price<const D: usize>(g: &Graph<D>, controls: &Controls) -> Result<PricingResult> {
-    g.validate()?;
-    let bidirectional = !g.resources.iter().enumerate().any(|(r, k)| {
-        *k == ResourceKind::Equality
-            && g.vertices[g.sink].bounds[r].lower != g.vertices[g.sink].bounds[r].upper
-    });
     let phase = crate::pricing::phases::Phase {
         check_ng: true,
         jump_arcs: true,
         labels_per_bucket: i64::MAX,
     };
-    let mut engine = engine::LabelingEngine::prepare(
-        g,
-        engine::EngineControls {
-            bidirectional,
-            ..Default::default()
-        },
-        phase,
-    )?;
+    let mut engine = engine::LabelingEngine::prepare(g, engine::EngineControls::default(), phase)?;
     engine.solve(g, controls)
 }

@@ -62,6 +62,30 @@ pub(super) struct Sweep<'a, const D: usize = { crate::DEFAULT_RESOURCE_DIMENSION
     pub(super) labels: (&'a AtomicUsize, &'a AtomicUsize),
 }
 impl<'a, const D: usize> Sweep<'a, D> {
+    /// A backward label can reach the source window at a different equality
+    /// value from the forward root. Replay that coordinate in forward order:
+    /// reverse subtraction can round differently even on a feasible path.
+    fn match_source_equalities(&self, g: &Graph<D>, label: &mut StoredLabel<D>) -> Option<()> {
+        for (r, kind) in g.resources.iter().enumerate() {
+            if *kind != ResourceKind::Equality {
+                continue;
+            }
+            let initial = g.root_resource(r, true)?;
+            if label.resources[r] == initial {
+                continue;
+            }
+            let mut value = initial;
+            let mut step = (label.arc, label.parent);
+            while let (Some(arc), Some(parent)) = step {
+                value = crate::labeling::extend_resource(g, &g.arcs[arc], r, value, true)?;
+                let predecessor = self.storage.labels.view(parent);
+                step = (predecessor.arc(), predecessor.parent());
+            }
+            label.resources[r] = initial;
+        }
+        Some(())
+    }
+
     #[inline(always)]
     pub(super) fn insert<const BRANCHING: bool, R: ArenaRecord<D>, L: LabelInput<D>>(
         &mut self,
@@ -477,6 +501,10 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                     continue;
                                 }
                                 if !self.ctx.controls.sink_concatenation {
+                                    continue;
+                                }
+                                if !forward && self.match_source_equalities(g, &mut label).is_none()
+                                {
                                     continue;
                                 }
                                 let cost = self.ctx.terminal_cost(g, forward, &label);

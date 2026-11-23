@@ -343,6 +343,35 @@ fn changing_route_cap_refreshes_original_and_pricing_horizons_without_resetting_
 }
 
 #[test]
+fn replacing_and_clearing_resources_on_a_fork_preserves_the_original_kernel() {
+    let mut original = Graph::<2>::new(3, 0).unwrap();
+    original.add_arc(0, 1, 0.).unwrap();
+    original.add_arc(1, 2, 0.).unwrap();
+    original
+        .set_coupled_resources(&[cumulative(vec![1., 2.], vec![1., 1.])])
+        .unwrap();
+
+    let mut fork = original.clone();
+    assert!(fork
+        .set_coupled_resources(&[cumulative(vec![1.], vec![1.])])
+        .is_err());
+    assert_eq!(
+        fork.coupled_kernel().unwrap().replay(&[0, 1]).unwrap(),
+        Some(4.)
+    );
+    fork.set_route_domain(crate::graph::RouteDomain::BoundedWalks { max_arcs: 1 })
+        .unwrap();
+    assert_eq!(fork.max_route_arcs(), Some(1));
+    assert_eq!(original.max_route_arcs(), None);
+    fork.set_coupled_resources(&[]).unwrap();
+    assert!(fork.coupled_kernel().is_none());
+    assert_eq!(
+        original.coupled_kernel().unwrap().replay(&[0, 1]).unwrap(),
+        Some(4.)
+    );
+}
+
+#[test]
 fn backward_vertex_entry_keeps_a_real_negative_prefix_counterexample() {
     for negative_prefix in [false, true] {
         let mut graph = Graph::<2>::new(3, 0).unwrap();

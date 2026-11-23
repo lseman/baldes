@@ -61,6 +61,9 @@ impl<const D: usize> LabelingEngine<D> {
         // The symmetry test reads only grid bounds, so build the backward grid
         // afterwards and only when the symmetric forward-only path is not taken.
         let mut grid = BucketGraph::prepare(g, &controls.steps, controls.target_buckets, false)?;
+        if g.has_ranged_equality_sink() {
+            controls.bidirectional = false;
+        }
         if controls.partial_dominance || matches!(controls.paired_split_strategy, 1 | 2) {
             if let Some(kernel) = g
                 .coupled_kernel()
@@ -184,18 +187,10 @@ impl<const D: usize> LabelingEngine<D> {
             }
         }
         let internal = self.grid.internal[vertex];
-        if g.has_time_windows() && !forward {
-            for (axis, &slot) in self.grid.resource_slots.iter().enumerate() {
-                resources[slot] = g
-                    .project_resource(
-                        vertex,
-                        slot,
-                        g.vertices[vertex].bounds[slot],
-                        resources[slot].min(self.grid.upper[internal][axis]),
-                        false,
-                    )
-                    .ok_or_else(|| invalid("backward root outside effective windows"))?;
-            }
+        if !forward {
+            self.grid
+                .restrict_backward_arrival(g, vertex, &mut resources)
+                .ok_or_else(|| invalid("backward root outside effective windows"))?;
         }
         let coupled_state = g.coupled_kernel().map(|k| {
             if self.consumption_joins {

@@ -1,6 +1,8 @@
 //! Complete exact labels and restore the original arc domain.
 use super::*;
 impl<const D: usize> Solver<D> {
+    /// Prepare both directional completion stores. Equality resources require
+    /// a fixed sink value for backward labels.
     pub fn complete_labels(&mut self, enforce_time_limit: bool) -> Result<()> {
         self.complete_labels_with_limit(if enforce_time_limit {
             self.controls.time_limit

@@ -41,6 +41,9 @@ impl<const D: usize> Solver<D> {
         Ok(())
     }
 
+    /// Enumerate elementary routes below the reduced-cost cutoff. A ranged
+    /// terminal equality uses forward enumeration with the same cut charges,
+    /// branch restrictions, and enumeration budgets.
     pub fn enumerate(&mut self, cutoff: f64) -> Result<Vec<crate::Route>> {
         self.enumerate_with_concatenation_limit(cutoff, None)
     }
@@ -55,14 +58,21 @@ impl<const D: usize> Solver<D> {
         self.check_presence_universe()?;
         self.enumeration = None;
         self.enumeration_snapshot = None;
-        if self.engine.is_none() {
+        let use_completion = !self.graph.has_ranged_equality_sink();
+        if use_completion && self.engine.is_none() {
             self.price_phase(0, 1, false)?;
         }
         let remaining = total_time_limit.saturating_sub(enumeration_started.elapsed());
         if remaining.is_zero() {
             return Err(incomplete("enumeration time limit exceeded"));
         }
-        self.complete_labels_with_limit(remaining)?;
+        if use_completion {
+            self.complete_labels_with_limit(remaining)?;
+        } else {
+            // A range of terminal equality states has no single backward
+            // root. Enumerate forward over the prepared cuts and branches.
+            self.prepare_completion_engine()?;
+        }
         let mut controls = enumeration::Controls {
             cutoff,
             label_limit: self
@@ -169,18 +179,19 @@ impl<const D: usize> Solver<D> {
             tables,
             Some(&engine.branching),
             |forward, label| {
-                engine.enumeration_completion_with_timer(
-                    &self.graph,
-                    forward,
-                    label,
-                    cutoff,
-                    scan,
-                    Some((enumeration_started, total_time_limit)),
-                )
+                !use_completion
+                    || engine.enumeration_completion_with_timer(
+                        &self.graph,
+                        forward,
+                        label,
+                        cutoff,
+                        scan,
+                        Some((enumeration_started, total_time_limit)),
+                    )
             },
             concatenation_limit,
         );
-        if engine.completion_resource_failed() {
+        if use_completion && engine.completion_resource_failed() {
             self.restore_arcs();
             return Err(incomplete(
                 "coupled resource completion arithmetic failure during enumeration",
@@ -647,6 +658,8 @@ impl<const D: usize> Solver<D> {
             .paths
             .record_custom_machine_resource_path(&self.graph, &indices, resource)
     }
+    /// A ranged terminal equality has no single backward completion root.
+    /// In that case fixing leaves all arcs available and reports zero checks.
     pub fn fix(&mut self, threshold: f64) -> Result<fixing::FixingReport> {
         self.prepare_completion_engine()?;
         let has_full_cuts = !self.applied_cuts.2.is_empty() || !self.applied_cuts.3.is_empty();

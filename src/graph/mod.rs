@@ -1,4 +1,5 @@
 //! Physical graph input. Physical IDs never index bucket or label storage.
+mod arcs;
 pub mod buckets;
 pub mod coupled;
 pub mod resources;
@@ -7,6 +8,8 @@ pub mod relaxation;
 pub mod symmetry;
 use crate::{invalid, Result};
 use std::collections::HashSet;
+#[cfg(feature = "clp")]
+mod exact_replay;
 pub(crate) mod lookup;
 mod mutation;
 pub mod ng;
@@ -80,6 +83,8 @@ pub struct Arc<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
 pub struct GraphData<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
     pub vertices: Vec<Vertex<D>>,
     pub arcs: Vec<Arc<D>>,
+    // Branch domains can exclude arcs while keeping positional coupled data intact.
+    excluded_arcs: Option<std::sync::Arc<HashSet<i32>>>,
     pub resources: Vec<ResourceKind>,
     pub source: usize,
     pub sink: usize,
@@ -88,6 +93,9 @@ pub struct GraphData<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
     route_domain: RouteDomain,
     pub initial: ScalarValues<Option<f64>, D>,
     pub graph_id: i32,
+    /// Preferred scalar resource for bucket indexing. A signed equality
+    /// resource is enforced on labels and leaves indexing to a disposable
+    /// resource when one is available.
     pub main_resource: Option<usize>,
     grouped: bool,
     coupled: Option<Box<coupled::CoupledKernel>>,
@@ -104,6 +112,8 @@ pub struct GraphData<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
 pub struct Graph<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
     data: GraphData<D>,
     revision: u64,
+    /// Structural revision used to prepare the installed pricing activity bounds.
+    activity_bounds_revision: Option<u64>,
 }
 static NEXT_GRAPH_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 fn next_graph_revision() -> u64 {
@@ -147,6 +157,7 @@ impl<const D: usize> Graph<D> {
         let GraphData {
             vertices,
             arcs,
+            excluded_arcs,
             resources,
             source,
             sink,
@@ -171,6 +182,7 @@ impl<const D: usize> Graph<D> {
             && *main_resource == other.main_resource
             && *grouped == other.grouped
             && *coupled == other.coupled
+            && *excluded_arcs == other.excluded_arcs
             && *resources == other.resources
             && vertices.len() == other.vertices.len()
             && arcs.len() == other.arcs.len())
@@ -229,6 +241,7 @@ impl<const D: usize> Graph<D> {
         }
         Ok(Self {
             revision: next_graph_revision(),
+            activity_bounds_revision: None,
             data: GraphData {
                 vertices: (0..vertices)
                     .map(|v| Vertex {
@@ -238,6 +251,7 @@ impl<const D: usize> Graph<D> {
                     })
                     .collect(),
                 arcs: vec![],
+                excluded_arcs: None,
                 resources: vec![ResourceKind::Disposable; resources],
                 source: 0,
                 sink: vertices - 1,
@@ -272,8 +286,7 @@ impl<const D: usize> Graph<D> {
             return Err(error);
         }
         self.edit().coupled = previous.clone();
-        self.refresh_coupled_bounds();
-        if let Err(error) = self.validate() {
+        if let Err(error) = self.refresh_coupled_bounds().and_then(|()| self.validate()) {
             self.edit().route_domain = old;
             self.edit().coupled = previous;
             return Err(error);
@@ -367,48 +380,6 @@ impl<const D: usize> Graph<D> {
             arc.bounds[r] = None;
         }
         Ok(r)
-    }
-    pub fn add_arc(&mut self, tail: usize, head: usize, cost: f64) -> Result<i32> {
-        let id = self
-            .arcs
-            .iter()
-            .map(|a| a.id)
-            .max()
-            .map_or(Some(0), |id| id.checked_add(1))
-            .ok_or_else(|| invalid("physical arc ID overflow"))?;
-        self.add_arc_with_id(id, tail, head, cost)?;
-        Ok(id)
-    }
-    pub fn add_arc_with_id(&mut self, id: i32, tail: usize, head: usize, cost: f64) -> Result<()> {
-        if id < 0
-            || self.arcs.iter().any(|a| a.id == id)
-            || tail >= self.vertices.len()
-            || head >= self.vertices.len()
-            || !cost.is_finite()
-        {
-            return Err(invalid("invalid physical arc ID, endpoints, or cost"));
-        }
-        let resource_count = self.resources.len();
-        self.edit().arcs.push(Arc {
-            id,
-            tail,
-            head,
-            cost,
-            reduced_cost: cost,
-            variables: vec![],
-            consumption: ResourceValues::filled(resource_count, 0.),
-            bounds: ScalarValues::filled(resource_count, None),
-            elements: vec![],
-            memory: vec![],
-        });
-        Ok(())
-    }
-    pub fn arc_mut(&mut self, id: i32) -> Result<&mut Arc<D>> {
-        self.edit()
-            .arcs
-            .iter_mut()
-            .find(|a| a.id == id)
-            .ok_or_else(|| invalid("unknown physical arc ID"))
     }
     pub fn set_bounds(
         &mut self,
@@ -542,6 +513,16 @@ impl<const D: usize> Graph<D> {
         Ok(())
     }
 
+    fn main_disposable_resource(&self) -> Option<usize> {
+        self.main_resource
+            .filter(|&r| self.resources.get(r) == Some(&ResourceKind::Disposable))
+            .or_else(|| {
+                self.resources
+                    .iter()
+                    .position(|&kind| kind == ResourceKind::Disposable)
+            })
+    }
+
     pub(crate) fn validate_structure(&self) -> Result<()> {
         if let RouteDomain::BoundedWalks { max_arcs } = self.route_domain {
             if max_arcs == 0
@@ -599,20 +580,20 @@ impl<const D: usize> Graph<D> {
             ));
         }
         self.validate_time_windows()?;
-        let main_disposable = self
-            .main_resource
-            .filter(|&resource| self.resources.get(resource) == Some(&ResourceKind::Disposable))
-            .or_else(|| {
-                self.resources
-                    .iter()
-                    .position(|kind| *kind == ResourceKind::Disposable)
-            });
-        let mut ids = HashSet::new();
+        let main_disposable = self.main_disposable_resource();
+        // Generated graphs and their order-preserving subsets have increasing
+        // physical IDs. Only arbitrary input order needs a uniqueness table.
+        let ordered_ids = self.arcs.windows(2).all(|pair| pair[0].id < pair[1].id);
+        let mut ids = if ordered_ids {
+            None
+        } else {
+            Some(HashSet::with_capacity(self.arcs.len()))
+        };
         for a in &self.arcs {
             if a.consumption.len() < self.resources.len()
                 || a.bounds.len() < self.resources.len()
                 || a.id < 0
-                || !ids.insert(a.id)
+                || ids.as_mut().is_some_and(|seen| !seen.insert(a.id))
                 || a.tail >= n
                 || a.head >= n
                 || a.head == self.source
@@ -626,15 +607,10 @@ impl<const D: usize> Graph<D> {
             for window in a.bounds.iter().flatten() {
                 Window::new(window.lower, window.upper)?;
             }
-            for (r, k) in self.resources.iter().enumerate() {
-                if *k == ResourceKind::Disposable
-                    && Some(r) == main_disposable
-                    && a.consumption[r] < 0.0
-                {
-                    return Err(invalid(
-                        "designated main disposable resource must have nonnegative consumption",
-                    ));
-                }
+            if main_disposable.is_some_and(|r| a.consumption[r] < 0.) {
+                return Err(invalid(
+                    "designated main disposable resource must have nonnegative consumption",
+                ));
             }
         }
         for v in &self.vertices {

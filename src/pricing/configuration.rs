@@ -133,11 +133,9 @@ impl<const D: usize> Solver<D> {
             .is_some_and(|k| k.backward_pricing());
         EngineControls {
             staged_pricing: staged,
-            backward_only: self
-                .graph
-                .coupled_kernel()
-                .is_some_and(|k| k.backward_pricing()),
+            backward_only: backward,
             bidirectional: (!staged || backward)
+                && !self.graph.has_ranged_equality_sink()
                 && self
                     .options
                     .get("BALDESuseBidirectionalSearch")
