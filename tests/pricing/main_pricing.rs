@@ -688,6 +688,42 @@ fn knapsack_charges_can_use_extra_resource_coordinates() {
 }
 
 #[test]
+fn cheaper_prefix_with_nearby_equality_value_cannot_hide_the_only_feasible_route() {
+    for gap in [f64::EPSILON, 0.0000005] {
+        let mut g = Graph::<2>::new(3, 2).unwrap();
+        g.edit().resources[1] = ResourceKind::Equality;
+        for v in 0..3 {
+            for r in 0..2 {
+                g.set_bounds(v, r, 0., 2.).unwrap();
+            }
+        }
+        g.set_bounds(2, 1, 0.99, 1.).unwrap();
+        let feasible = g.add_arc(0, 1, -1.).unwrap();
+        g.arc_mut(feasible).unwrap().consumption[1] = 1.;
+        let cheaper = g.add_arc(0, 1, -2.).unwrap();
+        g.arc_mut(cheaper).unwrap().consumption[1] = 1. + gap;
+        let finish = g.add_arc(1, 2, 0.).unwrap();
+
+        let expected = g.elementary_route(&[feasible, finish]).unwrap().unwrap();
+        assert!(g.elementary_route(&[cheaper, finish]).unwrap().is_none());
+        for priced in [
+            price(&g, &Controls::default()),
+            baldes::labeling::reference_price(&g, &Controls::default()),
+        ] {
+            let priced = priced.unwrap();
+            assert!(priced.exact);
+            assert_eq!(priced.minimum_reduced_cost, expected.cost);
+            assert_eq!(priced.columns[0].arcs, expected.arcs);
+        }
+        let mut solver = baldes::pricing::Solver::<2>::new(3, 2).unwrap();
+        solver.graph = g;
+        let routes = solver.enumerate(0.).unwrap();
+        assert_eq!(routes.len(), 1);
+        assert_eq!(routes[0].arcs, expected.arcs);
+    }
+}
+
+#[test]
 fn ranged_equality_sink_prices_and_enumerates_cut_costs_at_actual_arrivals() {
     use baldes::cuts::knapsack::{KnapsackKind, ResourceKnapsackCut, RouteLoadKnapsackCut};
     use baldes::pricing::Solver;

@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 
 pub const EPSILON: f64 = 1e-6;
 pub const NO_ROUTE_COST: f64 = 1e12;
-/// Equality-resource dominance uses rounded interval endpoints. Subtracting
-/// the states first (`abs(a-b)`) changes decisions at representable boundaries.
+/// Equality resources cannot wait. Even adjacent values can admit different
+/// suffixes at a window boundary, so only equal states can dominate.
 #[inline(always)]
 pub(crate) fn equality_resource_dominates(a: f64, b: f64) -> bool {
-    b - EPSILON <= a && a <= b + EPSILON
+    a == b
 }
 
 /// Join standard-resource states in value or consumption coordinates.

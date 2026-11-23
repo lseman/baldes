@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn resource_dominance_preserves_binary_boundaries_during_enumeration() {
+fn enumeration_keeps_distinct_equality_values_in_both_directions() {
     let mut graph = Graph::<2>::new(3, 1).unwrap();
     graph.edit().resources[0] = ResourceKind::Equality;
     let make = |resource, cost| Label {
@@ -23,28 +23,24 @@ fn resource_dominance_preserves_binary_boundaries_during_enumeration() {
     };
     for forward in [true, false] {
         for (a, b) in [
+            (1., 1.),
+            (-0., 0.),
+            (1., 1. + f64::EPSILON),
             (1., 1. - EPSILON),
             (1e6, 1e6 - EPSILON),
             (1e6, 1e6 + EPSILON),
         ] {
             let mut storage = Storage::new(1).unwrap();
             assert!(storage.insert(&graph, make(a, -1.), forward));
-            assert!(!storage.insert(&graph, make(b, 0.), forward));
-            assert_eq!(storage.pending, 1);
+            assert_eq!(storage.insert(&graph, make(b, 0.), forward), a != b);
+            let retained = if a == b { 1 } else { 2 };
+            assert_eq!(storage.pending, retained);
             let mut storage = Storage::new(1).unwrap();
             assert!(storage.insert(&graph, make(b, 0.), forward));
             assert!(storage.insert(&graph, make(a, -1.), forward));
-            assert_eq!(storage.pending, 1);
-            assert_eq!(storage.live, [false, true]);
+            assert_eq!(storage.pending, retained);
+            assert_eq!(storage.live, [a != b, true]);
         }
-        // The immediately adjacent value outside the upper endpoint
-        // must survive: tolerance must not be enlarged by the fix.
-        let edge: f64 = 1. + EPSILON;
-        let outside = f64::from_bits(edge.to_bits() + 1);
-        let mut storage = Storage::new(1).unwrap();
-        assert!(storage.insert(&graph, make(1., -1.), forward));
-        assert!(storage.insert(&graph, make(outside, 0.), forward));
-        assert_eq!(storage.pending, 2);
     }
     graph.edit().resources[0] = ResourceKind::Disposable;
     let mut storage = Storage::new(1).unwrap();

@@ -134,7 +134,7 @@ fn backward_disposable_dominance_subtracts_before_comparing() {
 }
 
 #[test]
-fn equality_dominance_retains_binary_interval_endpoints() {
+fn equality_dominance_requires_identical_resource_values() {
     let mut graph = Graph::<2>::new(3, 1).unwrap();
     graph.edit().resources[0] = ResourceKind::Equality;
     let make = |resource, cost| StoredLabel {
@@ -167,9 +167,10 @@ fn equality_dominance_retains_binary_interval_endpoints() {
             InsertionTest::ResourcesAndNg,
             InsertionTest::Resources,
         ] {
-            // These three pairs are accepted by the binary, but rejected
-            // by abs(a-b) <= EPSILON because subtraction rounds differently.
             for (a, b) in [
+                (1., 1.),
+                (-0., 0.),
+                (1., 1. + f64::EPSILON),
                 (1., 1. - EPSILON),
                 (1e6, 1e6 - EPSILON),
                 (1e6, 1e6 + EPSILON),
@@ -186,8 +187,8 @@ fn equality_dominance_retains_binary_interval_endpoints() {
                     &[],
                     &mut stats
                 ));
-                assert!(
-                    !storage.insert(
+                assert_eq!(
+                    storage.insert(
                         &graph,
                         make(b, 0.),
                         forward,
@@ -197,10 +198,12 @@ fn equality_dominance_retains_binary_interval_endpoints() {
                         &[],
                         &mut stats
                     ),
+                    a != b,
                     "forward={forward} test={test:?} a={a} b={b}"
                 );
-                assert_eq!(storage.buckets[1][0].active.len(), 1);
-                assert_eq!(storage.buckets[1][0].next_id, 1);
+                let retained = if a == b { 1 } else { 2 };
+                assert_eq!(storage.buckets[1][0].active.len(), retained);
+                assert_eq!(storage.buckets[1][0].next_id, retained as u64);
 
                 // Exercise removal as well as rejection, and the archive
                 // path for already expanded resource-only predecessors.
@@ -225,11 +228,12 @@ fn equality_dominance_retains_binary_interval_endpoints() {
                     &[],
                     &mut stats
                 ));
-                assert_eq!(storage.buckets[1][0].active.len(), 1);
-                let archived = matches!(
-                    test,
-                    InsertionTest::ResourcesAndCost | InsertionTest::Resources
-                );
+                assert_eq!(storage.buckets[1][0].active.len(), retained);
+                let archived = a == b
+                    && matches!(
+                        test,
+                        InsertionTest::ResourcesAndCost | InsertionTest::Resources
+                    );
                 assert_eq!(storage.buckets[1][0].archived.len(), usize::from(archived));
             }
         }
