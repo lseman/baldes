@@ -2,29 +2,52 @@
 use crate::{invalid, Result};
 use std::collections::BTreeMap;
 
-fn count(value: usize) -> Result<i32> {
+pub(super) fn count(value: usize) -> Result<i32> {
     i32::try_from(value).map_err(|_| invalid("master index/count exceeds i32"))
 }
 
-fn merged_entries(
+/// Append a validated row or column to a batch under construction.
+pub(super) fn append_entries(
     entries: &[(usize, f64)],
     size: usize,
-) -> Result<impl Iterator<Item = (i32, f64)>> {
+    indices: &mut Vec<i32>,
+    values: &mut Vec<f64>,
+) -> Result<()> {
+    // Routing columns and cut rows usually already have sorted, unique indices.
+    let sorted = entries.windows(2).all(|pair| pair[0].0 < pair[1].0);
     let mut merged = BTreeMap::new();
     for &(id, value) in entries {
         if id >= size || !value.is_finite() {
             return Err(invalid("sparse master entry"));
         }
-        *merged.entry(count(id)?).or_insert(0.) += value;
+        let id = count(id)?;
+        if sorted {
+            if value != 0. {
+                indices.push(id);
+                values.push(value);
+            }
+        } else {
+            *merged.entry(id).or_insert(0.) += value;
+        }
     }
-    if merged.values().any(|x: &f64| !x.is_finite()) {
-        return Err(invalid("nonfinite accumulated coefficient"));
+    for (id, value) in merged {
+        if !value.is_finite() {
+            return Err(invalid("nonfinite accumulated coefficient"));
+        }
+        if value != 0. {
+            indices.push(id);
+            values.push(value);
+        }
     }
-    Ok(merged.into_iter().filter(|&(_, v)| v != 0.))
+    Ok(())
 }
 
+#[cfg(any(test, feature = "highs", feature = "gurobi"))]
 pub(super) fn entries_of(entries: &[(usize, f64)], size: usize) -> Result<(Vec<i32>, Vec<f64>)> {
-    Ok(merged_entries(entries, size)?.unzip())
+    let mut indices = Vec::with_capacity(entries.len());
+    let mut values = Vec::with_capacity(entries.len());
+    append_entries(entries, size, &mut indices, &mut values)?;
+    Ok((indices, values))
 }
 
 pub(super) struct ColumnBatch {
@@ -46,7 +69,7 @@ impl ColumnBatch {
     ) -> Result<Self> {
         count(columns.len())?;
         let mut batch = Self {
-            starts: Vec::with_capacity(columns.len()),
+            starts: Vec::with_capacity(columns.len() + 1),
             indices: Vec::new(),
             values: Vec::new(),
             costs: Vec::with_capacity(columns.len()),
@@ -57,19 +80,19 @@ impl ColumnBatch {
             if !cost.is_finite() {
                 return Err(invalid("finite column cost required"));
             }
-            batch.starts.push(count(batch.indices.len())?);
+            let start = batch.indices.len();
+            batch.starts.push(count(start)?);
             batch.costs.push(cost);
-            let mut rc = cost;
-            for (row, value) in merged_entries(entries, rows)? {
-                if preserve {
+            append_entries(entries, rows, &mut batch.indices, &mut batch.values)?;
+            if preserve {
+                let mut rc = cost;
+                for (&row, &value) in batch.indices[start..].iter().zip(&batch.values[start..]) {
                     rc -= duals.get(row as usize).copied().unwrap_or(0.) * value;
                 }
-                batch.indices.push(row);
-                batch.values.push(value);
-            }
-            preserve = preserve && rc >= -tolerance;
-            if preserve {
-                batch.reduced.push(rc);
+                preserve = rc >= -tolerance;
+                if preserve {
+                    batch.reduced.push(rc);
+                }
             }
         }
         count(batch.indices.len())?;

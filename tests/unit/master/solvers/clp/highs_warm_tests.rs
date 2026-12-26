@@ -185,6 +185,7 @@ fn highs_column_insertion_preserves_the_compacted_wrapper_solution() {
     master.add_column(2., &[(0, 1.)]).unwrap();
     assert!(master.solved);
     assert_eq!(master.values, vec![1., 0.]);
+    assert_eq!(master.reduced_costs, [0., 1.]);
     master.add_column(0.5, &[(0, 1.)]).unwrap();
     assert!(!master.solved);
     assert_eq!(master.values, vec![1., 0.]);

@@ -354,3 +354,50 @@ fn tightening_a_bound_preserves_only_a_retained_optimum() {
     assert!(master.solve());
     assert_eq!(master.objective, 1.);
 }
+
+#[test]
+fn overflowing_duplicate_coefficients_reject_entire_clp_batches() {
+    let mut master = base();
+    let bad = [(0, f64::MAX), (0, f64::MAX)];
+    assert!(master.add_columns(&[(3., &[]), (4., &bad)]).is_err());
+    assert!(master
+        .add_rows(&[(RowSense::Equal, 0., &[]), (RowSense::Equal, 1., &bad)])
+        .is_err());
+    assert!(master.solved);
+    assert_eq!(master.add_column(3., &[(0, 1.)]).unwrap(), 1);
+    assert_eq!(
+        master.add_row(RowSense::LessEqual, 2., &[(1, 1.)]).unwrap(),
+        1
+    );
+    assert!(master.solve());
+    assert_eq!(master.objective, 2.);
+}
+
+#[test]
+fn cut_cleanup_compacts_solved_arrays_in_place() {
+    let mut master = ClpMaster::new().unwrap();
+    master.add_row(RowSense::LessEqual, 5., &[]).unwrap();
+    master.add_row(RowSense::Equal, 1., &[]).unwrap();
+    master.add_column(4., &[(1, 1.)]).unwrap();
+    master.add_column(2., &[(1, 1.)]).unwrap();
+    assert!(master.solve());
+    let values = master.values.as_ptr();
+    master.remove_cuts(&[0], &[0]).unwrap();
+    assert!(master.solved);
+    assert_eq!(master.values.as_ptr(), values);
+    assert_eq!(master.values, [1.]);
+    assert_eq!(master.duals, [2.]);
+    assert_eq!(master.reduced_costs, [0.]);
+    assert_eq!(master.column_entries(0).unwrap(), [(0, 1.)]);
+}
+
+#[test]
+fn retained_solution_includes_reduced_costs_for_new_columns() {
+    let mut master = base();
+    master
+        .add_columns(&[(4., &[(0, 0.5), (0, 0.5)]), (5., &[])])
+        .unwrap();
+    assert!(master.solved);
+    assert_eq!(master.values, [1., 0., 0.]);
+    assert_eq!(master.reduced_costs, [0., 2., 5.]);
+}

@@ -1,3 +1,4 @@
+use super::super::sparse::{append_entries, count, ColumnBatch};
 use super::*;
 
 impl ClpMaster {
@@ -91,13 +92,18 @@ impl ClpMaster {
             self.solved = false;
             return Ok(added);
         }
-        let (mut lower, mut upper, mut starts) = (vec![], vec![], vec![0i32]);
+        let row_count = count(rows.len())?;
+        count(first + rows.len())?;
+        let mut lower = Vec::with_capacity(rows.len());
+        let mut upper = Vec::with_capacity(rows.len());
+        let mut starts = Vec::with_capacity(rows.len() + 1);
+        starts.push(0);
         let (mut indices, mut values) = (vec![], vec![]);
         for &(sense, rhs, entries) in rows {
             if !rhs.is_finite() {
                 return Err(invalid("finite row RHS required"));
             }
-            let (i, v) = entries_of(entries, self.costs.len())?;
+            append_entries(entries, self.costs.len(), &mut indices, &mut values)?;
             lower.push(if sense == RowSense::LessEqual {
                 -f64::MAX
             } else {
@@ -108,15 +114,13 @@ impl ClpMaster {
             } else {
                 rhs
             });
-            indices.extend(i);
-            values.extend(v);
-            starts.push(indices.len() as i32);
+            starts.push(count(indices.len())?);
         }
         // SAFETY: All arrays contain the declared row and nonzero counts; Clp copies them.
         unsafe {
             Clp_addRows(
                 self.model.expect("Clp backend is active").as_ptr(),
-                rows.len() as i32,
+                row_count,
                 lower.as_ptr(),
                 upper.as_ptr(),
                 starts.as_ptr(),
@@ -149,93 +153,67 @@ impl ClpMaster {
             return Ok(first..first);
         }
         self.ensure_backend()?;
-        #[cfg(feature = "highs")]
-        if let Some(backend) = self.highs_backend.as_mut() {
-            // The wrapper may retain a valid optimum after cut cleanup even
-            // when native solution info is invalid. Preserve its own compacted
-            // cache, rather than resizing it from stale native solution arrays.
-            let mut preserve = self.solved;
-            let mut preserved = 0;
-            for &(cost, entries) in columns {
-                if !preserve {
-                    break;
-                }
-                let (rows, values) = entries_of(entries, self.rhs.len())?;
-                let reduced = rows.iter().zip(values).fold(cost, |rc, (&r, a)| {
-                    rc - self.duals.get(r as usize).copied().unwrap_or(0.) * a
-                });
-                preserve = reduced >= -self.dual_tolerance;
-                preserved += usize::from(preserve);
-            }
-            let added = backend.add_columns(columns)?;
-            // Route-count caps are per-model, not a solver-global infinity.
-            if self.column_default_upper != 1e12 {
-                for column in added.clone() {
-                    backend.set_upper(column, self.column_default_upper)?;
+        #[cfg(any(feature = "highs", feature = "gurobi"))]
+        if matches!(self.solver, MasterSolver::Highs | MasterSolver::Gurobi) {
+            // Cut cleanup can preserve the wrapper's optimum while invalidating
+            // the backend solution. Use the wrapper's compacted duals here.
+            let mut reduced = Vec::new();
+            if self.solved {
+                for &(cost, entries) in columns {
+                    let (rows, values) = entries_of(entries, self.rhs.len())?;
+                    let rc = rows.iter().zip(values).fold(cost, |rc, (&r, a)| {
+                        rc - self.duals.get(r as usize).copied().unwrap_or(0.) * a
+                    });
+                    if rc >= -self.dual_tolerance {
+                        reduced.push(rc);
+                    } else {
+                        break;
+                    }
                 }
             }
+            let upper = self.column_default_upper;
+            let added = match self.solver {
+                #[cfg(feature = "highs")]
+                MasterSolver::Highs => add_bounded_columns(
+                    self.highs_backend
+                        .as_mut()
+                        .expect("HiGHS backend is active"),
+                    columns,
+                    upper,
+                )?,
+                #[cfg(feature = "gurobi")]
+                MasterSolver::Gurobi => add_bounded_columns(
+                    self.gurobi_backend
+                        .as_mut()
+                        .expect("Gurobi backend is active"),
+                    columns,
+                    upper,
+                )?,
+                _ => unreachable!("backend availability checked above"),
+            };
             self.costs.extend(columns.iter().map(|&(cost, _)| cost));
-            self.upper
-                .resize(self.costs.len(), self.column_default_upper);
-            self.solved = preserve;
-            self.values.resize(self.values.len() + preserved, 0.);
+            self.upper.resize(self.costs.len(), upper);
+            self.solved = reduced.len() == columns.len();
+            self.values.resize(self.values.len() + reduced.len(), 0.);
+            self.reduced_costs.extend(reduced);
             return Ok(added);
         }
-        #[cfg(feature = "gurobi")]
-        if let Some(backend) = self.gurobi_backend.as_mut() {
-            // The wrapper may retain a valid optimum after cut cleanup even
-            // when native solution info is invalid. Preserve its own compacted
-            // cache, rather than resizing it from stale native solution arrays.
-            let mut preserve = self.solved;
-            let mut preserved = 0;
-            for &(cost, entries) in columns {
-                if !preserve {
-                    break;
-                }
-                let (rows, values) = entries_of(entries, self.rhs.len())?;
-                let reduced = rows.iter().zip(values).fold(cost, |rc, (&r, a)| {
-                    rc - self.duals.get(r as usize).copied().unwrap_or(0.) * a
-                });
-                preserve = reduced >= -self.dual_tolerance;
-                preserved += usize::from(preserve);
-            }
-            let added = backend.add_columns(columns)?;
-            // Route-count caps are per-model, not a solver-global infinity.
-            if self.column_default_upper != 1e12 {
-                for column in added.clone() {
-                    backend.set_upper(column, self.column_default_upper)?;
-                }
-            }
-            self.costs.extend(columns.iter().map(|&(cost, _)| cost));
-            self.upper
-                .resize(self.costs.len(), self.column_default_upper);
-            self.solved = preserve;
-            self.values.resize(self.values.len() + preserved, 0.);
-            return Ok(added);
-        }
-        let mut starts = vec![0i32];
-        let mut indices = vec![];
-        let mut values = vec![];
-        let mut costs = Vec::with_capacity(columns.len());
-        // `add_column` kept a zero value per column while `solved` held.
-        let mut preserve = self.solved;
-        let mut preserved = 0;
-        for &(cost, entries) in columns {
-            if !cost.is_finite() {
-                return Err(invalid("finite column cost required"));
-            }
-            let (ids, vals) = entries_of(entries, self.rhs.len())?;
-            let mut reduced = cost;
-            for (&r, &a) in ids.iter().zip(&vals) {
-                reduced -= self.duals.get(r as usize).copied().unwrap_or(0.) * a;
-            }
-            preserve = preserve && reduced >= -self.dual_tolerance;
-            preserved += preserve as usize;
-            indices.extend(ids);
-            values.extend(vals);
-            starts.push(indices.len() as i32);
-            costs.push(cost);
-        }
+        count(first + columns.len())?;
+        let ColumnBatch {
+            mut starts,
+            indices,
+            values,
+            costs,
+            reduced,
+        } = ColumnBatch::prepare(
+            columns,
+            self.rhs.len(),
+            &self.duals,
+            self.solved,
+            self.dual_tolerance,
+        )?;
+        // Clp requires the end offset after the last column.
+        starts.push(count(indices.len())?);
         let lower = vec![0.; columns.len()];
         let upper = vec![self.column_default_upper; columns.len()];
         // SAFETY: Model is exclusively borrowed, Clp copies the supplied arrays.
@@ -253,8 +231,9 @@ impl ClpMaster {
         }
         self.costs.extend(&costs);
         self.upper.extend(&upper);
-        self.solved = preserve;
-        self.values.resize(self.values.len() + preserved, 0.);
+        self.solved = reduced.len() == columns.len();
+        self.values.resize(self.values.len() + reduced.len(), 0.);
+        self.reduced_costs.extend(reduced);
         Ok(first..self.costs.len())
     }
 
@@ -429,26 +408,11 @@ impl ClpMaster {
         columns: &[usize],
     ) -> Result<(Vec<Option<usize>>, Vec<Option<usize>>)> {
         let solved = self.solved;
-        let duals = self.duals.clone();
-        let values = self.values.clone();
-        let reduced_costs = self.reduced_costs.clone();
         let (rm, cm) = self.remove(rows, columns)?;
         if solved {
-            self.duals = duals
-                .into_iter()
-                .zip(&rm)
-                .filter_map(|(x, m)| m.map(|_| x))
-                .collect();
-            self.values = values
-                .into_iter()
-                .zip(&cm)
-                .filter_map(|(x, m)| m.map(|_| x))
-                .collect();
-            self.reduced_costs = reduced_costs
-                .into_iter()
-                .zip(&cm)
-                .filter_map(|(x, m)| m.map(|_| x))
-                .collect();
+            compact(&mut self.duals, &rm);
+            compact(&mut self.values, &cm);
+            compact(&mut self.reduced_costs, &cm);
             self.solved = true;
         }
         Ok((rm, cm))
@@ -499,38 +463,37 @@ impl ClpMaster {
         self.edit_highs(|backend| backend.remove(rows, columns).map(|_| ()))?;
         #[cfg(feature = "gurobi")]
         self.edit_gurobi(|backend| backend.remove(rows, columns).map(|_| ()))?;
-        self.native_row_basic = self
-            .native_row_basic
-            .iter()
-            .zip(&rm)
-            .filter_map(|(&value, mapped)| mapped.map(|_| value))
-            .collect();
-        self.rhs = self
-            .rhs
-            .iter()
-            .zip(&rm)
-            .filter_map(|(&x, m)| m.map(|_| x))
-            .collect();
-        self.senses = self
-            .senses
-            .iter()
-            .zip(&rm)
-            .filter_map(|(&x, m)| m.map(|_| x))
-            .collect();
-        self.costs = self
-            .costs
-            .iter()
-            .zip(&cm)
-            .filter_map(|(&x, m)| m.map(|_| x))
-            .collect();
-        self.upper = self
-            .upper
-            .iter()
-            .zip(&cm)
-            .filter_map(|(&x, m)| m.map(|_| x))
-            .collect();
+        if !ri.is_empty() {
+            compact(&mut self.native_row_basic, &rm);
+            compact(&mut self.rhs, &rm);
+            compact(&mut self.senses, &rm);
+        }
+        if !ci.is_empty() {
+            compact(&mut self.costs, &cm);
+            compact(&mut self.upper, &cm);
+        }
         self.ipm.matrix_dirty = true;
         self.solved = false;
         Ok((rm, cm))
     }
+}
+
+fn compact<T>(items: &mut Vec<T>, mapping: &[Option<usize>]) {
+    let mut positions = mapping.iter();
+    items.retain(|_| positions.next().is_some_and(Option::is_some));
+}
+
+#[cfg(any(feature = "highs", feature = "gurobi"))]
+fn add_bounded_columns(
+    backend: &mut impl LpMaster,
+    columns: &[(f64, &[(usize, f64)])],
+    upper: f64,
+) -> Result<std::ops::Range<usize>> {
+    let added = backend.add_columns(columns)?;
+    if upper != 1e12 {
+        for column in added.clone() {
+            backend.set_upper(column, upper)?;
+        }
+    }
+    Ok(added)
 }

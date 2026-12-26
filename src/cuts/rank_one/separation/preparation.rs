@@ -146,56 +146,47 @@ impl Separation {
             }
         }
         if !self.packing_distances_defined {
-            let mut dist = vec![vec![0.0f64; n]; n];
-            let mut count = 0;
-            for g in graphs {
-                if g.elem_set_distances.is_empty() {
-                    continue;
-                }
-                if g.elem_set_distances.len() < n
-                    || g.elem_set_distances.iter().take(n).any(|row| row.len() < n)
-                {
-                    return false;
-                }
-                let (c, c1) = (count as f64, (count + 1) as f64);
-                for i in 0..n {
-                    for j in 0..n {
-                        let d = &mut dist[i][j];
-                        *d = (*d * c + g.elem_set_distances[i][j]) / c1;
-                        if d.is_nan() {
+            let distances: Vec<_> = graphs
+                .iter()
+                .map(|g| &g.elem_set_distances)
+                .filter(|matrix| !matrix.is_empty())
+                .collect();
+            if distances.is_empty() {
+                return true;
+            }
+            if distances
+                .iter()
+                .any(|matrix| matrix.len() < n || matrix[..n].iter().any(|row| row.len() < n))
+            {
+                return false;
+            }
+            // Nonpositive neighbourhood sizes historically include every set.
+            let k = match self.params.neighbourhood_size {
+                size if size > 0 => n.min(size as usize),
+                _ => n,
+            };
+            let mut order = Vec::with_capacity(n);
+            for (i, bits) in self.packing_neighbours.iter_mut().enumerate() {
+                order.clear();
+                for j in 0..n {
+                    let mut mean = 0.;
+                    for (count, matrix) in distances.iter().enumerate() {
+                        mean = (mean * count as f64 + matrix[i][j]) / (count + 1) as f64;
+                        if mean.is_nan() {
                             return false;
                         }
                     }
+                    order.push((mean, j));
                 }
-                count += 1;
-            }
-            if count != 0 {
-                let k = self.num_packing_sets.min(self.params.neighbourhood_size) as usize;
-                for i in 0..n {
-                    let mut order: Vec<(f64, usize)> = (0..n).map(|j| (dist[i][j], j)).collect();
-                    order.sort_by(|a, b| a.partial_cmp(b).unwrap());
-                    if order.is_empty() {
-                        continue;
-                    }
-                    let bits = &mut self.packing_neighbours[i];
-                    set_bit(bits, order[0].1);
-                    if k == 1 {
-                        continue;
-                    }
-                    let mut t = 1;
-                    while t != order.len() {
-                        set_bit(bits, order[t].1);
-                        t += 1;
-                        if t == k {
-                            break;
-                        }
-                    }
+                // Only membership matters. The set index breaks distance ties.
+                if k < n {
+                    order.select_nth_unstable_by(k, |a, b| a.partial_cmp(b).unwrap());
                 }
-                self.packing_distances_defined = true;
+                for &(_, j) in &order[..k] {
+                    set_bit(bits, j);
+                }
             }
-            if !self.packing_distances_defined {
-                return true;
-            }
+            self.packing_distances_defined = true;
         }
         if self.params.ls_num_iterations > 0 {
             self.neighbours_208 = vec![[0; 16]; n];
@@ -348,3 +339,7 @@ impl Separation {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/cuts/rank_one/preparation.rs"]
+mod tests;

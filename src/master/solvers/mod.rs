@@ -17,5 +17,5 @@ pub mod gurobi;
 #[cfg(feature = "gurobi")]
 pub use gurobi::GurobiMaster;
 
-#[cfg(any(feature = "highs", feature = "gurobi"))]
+#[cfg(any(feature = "clp", feature = "highs", feature = "gurobi"))]
 mod sparse;

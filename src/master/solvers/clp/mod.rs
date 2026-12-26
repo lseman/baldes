@@ -149,40 +149,8 @@ impl Drop for ClpMaster {
     }
 }
 
-// ── LpMaster trait implementation ─────────────────────────────────────
-
-fn entries_of(entries: &[(usize, f64)], size: usize) -> Result<(Vec<i32>, Vec<f64>)> {
-    // Routing columns and separated rows already have sorted, unique indices.
-    // Validate and copy them directly instead of allocating a tree to sort
-    // and accumulate an incidence that is already canonical.
-    if entries.windows(2).all(|pair| pair[0].0 < pair[1].0) {
-        let mut ids = Vec::with_capacity(entries.len());
-        let mut values = Vec::with_capacity(entries.len());
-        for &(id, value) in entries {
-            if id >= size || id > i32::MAX as usize || !value.is_finite() {
-                return Err(invalid("sparse master entry"));
-            }
-            if value != 0. {
-                ids.push(id as i32);
-                values.push(value);
-            }
-        }
-        return Ok((ids, values));
-    }
-    let mut accumulated = std::collections::BTreeMap::new();
-    for &(id, value) in entries {
-        if id >= size || id > i32::MAX as usize || !value.is_finite() {
-            return Err(invalid("sparse master entry"));
-        }
-        *accumulated.entry(id).or_insert(0.) += value;
-    }
-    let (ids, values) = accumulated
-        .into_iter()
-        .filter(|(_, v)| *v != 0.)
-        .map(|(i, v)| (i as i32, v))
-        .unzip();
-    Ok((ids, values))
-}
+#[cfg(any(test, feature = "highs", feature = "gurobi"))]
+use super::sparse::entries_of;
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/master/solvers/clp/continuation_tests.rs"]
