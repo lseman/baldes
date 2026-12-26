@@ -452,3 +452,72 @@ fn successive_arc_exclusions_preserve_branch_grid_positions_and_window_hulls() {
         assert_eq!(grid.arc_order, [1, 3]);
     }
 }
+
+#[test]
+fn refinement_preserves_parallel_arc_order_and_local_fixings() {
+    use super::BucketGraph;
+    for resources in [1, 2] {
+        let graph = dense_graph(resources);
+        let mut grid = BucketGraph::prepare(&graph, [4.; 2], 20, true).unwrap();
+        // Parallel arcs use reverse physical order. Remove one in successive
+        // cells and scramble storage so iteration order cannot mask a bug.
+        let mut shuffled = grid.clone();
+        for candidate in [&mut grid, &mut shuffled] {
+            for direction in [&mut candidate.forward, &mut candidate.backward] {
+                for bucket in direction.buckets.iter_mut().flatten() {
+                    bucket
+                        .arcs
+                        .retain(|a| (a.physical + a.from.bucket) % 3 != 0);
+                }
+            }
+        }
+        for direction in [&mut shuffled.forward, &mut shuffled.backward] {
+            for bucket in direction.buckets.iter_mut().flatten() {
+                bucket.arcs.reverse();
+            }
+        }
+        grid.decrease_steps(&graph).unwrap();
+        shuffled.decrease_steps(&graph).unwrap();
+        for forward in [true, false] {
+            let direction = grid.direction(forward);
+            assert_eq!(
+                format!("{direction:?}"),
+                format!("{:?}", shuffled.direction(forward))
+            );
+            let mut maximum = 0;
+            for (v, row) in direction.buckets.iter().enumerate() {
+                let degree = graph
+                    .arcs
+                    .iter()
+                    .filter(|a| a.tail == grid.order[v])
+                    .count();
+                for bucket in row.iter().filter(|b| b.reachable) {
+                    maximum += degree;
+                    let ordinary: Vec<_> = bucket
+                        .arcs
+                        .iter()
+                        .filter(|a| a.jump.is_none())
+                        .map(|a| a.physical)
+                        .collect();
+                    let expected: Vec<_> = grid
+                        .arc_order
+                        .iter()
+                        .copied()
+                        .filter(|i| ordinary.contains(i))
+                        .collect();
+                    assert_eq!(ordinary, expected);
+                    if resources == 1 {
+                        // A step of 4 becomes 2, so each pair of new cells
+                        // inherits exactly one old cell's excluded arcs.
+                        let parent = bucket.id.bucket / 2;
+                        assert!(ordinary.iter().all(|&i| (i + parent) % 3 != 0));
+                    }
+                }
+            }
+            assert_eq!(direction.maximum_arcs, maximum);
+            let before = format!("{direction:?}");
+            grid.regenerate_jumps(&graph, forward);
+            assert_eq!(before, format!("{:?}", grid.direction(forward)));
+        }
+    }
+}

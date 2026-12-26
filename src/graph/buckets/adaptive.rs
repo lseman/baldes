@@ -18,23 +18,31 @@ impl BucketGraph {
         }
         // Reject invalid geometry before replacing either directional graph or
         // its shared indexing strides. A failed round must remain reusable.
-        self.validate_bucket_geometry(steps)?;
+        let layout = self.bucket_layout(steps)?;
         // Old cells are indexed with the old grid's own row width, built with
         // +1e-6. Native recomputes it without, which skips a row when
         // (ub - lb)/step rounds just below an integer and loses arcs.
         let old_stride = self.stride.clone();
+        let mut selected = vec![false; g.arcs.len()];
         self.step = steps;
         for forward in [true, false] {
             if !forward && !self.bidirectional {
                 continue;
             }
-            let old = self.regenerate_retaining_buckets(forward)?;
+            let old = self.regenerate_retaining_buckets(forward, &layout);
+            // Group once in canonical order. Each refined bucket only needs
+            // to inspect arcs incident to its vertex in this direction.
+            let mut incident = vec![Vec::new(); self.order.len()];
+            for &physical in &self.arc_order {
+                let arc = &g.arcs[physical];
+                let vertex = if forward { arc.tail } else { arc.head };
+                incident[self.internal[vertex]].push(physical);
+            }
             let mut identity = 0;
-            for v in 0..self.order.len() {
+            for (v, order) in incident.iter().enumerate() {
                 let count = self.direction(forward).buckets[v].len();
                 for k in 0..count {
                     let point = self.direction(forward).corners[v][k];
-                    let mut selected = BTreeSet::new();
                     let old_row = old_stride[v][1].max(1);
                     let origin = if forward {
                         point[0] - (self.lower[v][0] - 1e-6)
@@ -81,13 +89,11 @@ impl BucketGraph {
                         let mut scan = base;
                         loop {
                             if let Some(bucket) = old[v].get(scan) {
-                                selected.extend(
-                                    bucket
-                                        .arcs
-                                        .iter()
-                                        .filter(|a| a.jump.is_none())
-                                        .map(|a| a.physical),
-                                );
+                                for arc in &bucket.arcs {
+                                    if arc.jump.is_none() {
+                                        selected[arc.physical] = true;
+                                    }
+                                }
                             }
                             coord = if forward {
                                 coord + old_steps[0]
@@ -125,13 +131,10 @@ impl BucketGraph {
                             break;
                         }
                     }
-                    let order: Vec<_> = self
-                        .arc_order
-                        .iter()
-                        .copied()
-                        .filter(|a| selected.contains(a))
-                        .collect();
-                    for physical in order {
+                    for &physical in order {
+                        if !std::mem::take(&mut selected[physical]) {
+                            continue;
+                        }
                         let mut arc = BucketArc {
                             id: identity,
                             from: BucketId {

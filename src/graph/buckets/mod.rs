@@ -2,7 +2,7 @@
 //! bucket) identities rather than C++ pointers into vectors that may move.
 use super::Graph;
 use crate::{invalid, Result};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -1,14 +1,21 @@
 use super::*;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct RowLayout {
+    stride: [usize; 2],
+    count: usize,
+}
+
 impl BucketGraph {
-    pub(super) fn validate_bucket_geometry(&self, steps: [f64; 2]) -> Result<()> {
+    pub(super) fn bucket_layout(&self, steps: [f64; 2]) -> Result<Vec<RowLayout>> {
         if steps[..self.dimensions]
             .iter()
             .any(|s| !s.is_finite() || *s <= 0.)
         {
             return Err(invalid("positive finite bucket step required"));
         }
-        for v in 0..self.order.len() {
+        let mut layout = vec![RowLayout::default(); self.order.len()];
+        for (v, row) in layout.iter_mut().enumerate() {
             if self.paired_vertices.as_ref().is_some_and(|known| !known[v]) {
                 continue;
             }
@@ -21,6 +28,7 @@ impl BucketGraph {
                 if !cells.is_finite() || cells < 1. || cells > i32::MAX as f64 {
                     return Err(invalid("bucket count overflow"));
                 }
+                row.stride[r] = total;
                 total = total
                     .checked_mul(cells as usize)
                     .ok_or_else(|| invalid("bucket count overflow"))?;
@@ -28,8 +36,9 @@ impl BucketGraph {
             if total > i32::MAX as usize {
                 return Err(invalid("bucket count overflow"));
             }
+            row.count = total;
         }
-        Ok(())
+        Ok(layout)
     }
 
     pub fn propagate<const D: usize>(
@@ -208,35 +217,22 @@ impl BucketGraph {
         }
     }
 
-    pub(super) fn regenerate(&mut self, forward: bool) -> Result<()> {
-        self.regenerate_retaining_buckets(forward).map(drop)
-    }
-
-    // Commit newly allocated rows only after all dimensions are valid. The
-    // caller may retain the replaced rows to transfer reduced-cost fixings.
+    // Both directions share the validated layout. Return the replaced rows
+    // so refinement can transfer reduced-cost fixings.
     pub(super) fn regenerate_retaining_buckets(
         &mut self,
         forward: bool,
-    ) -> Result<Vec<Vec<Bucket>>> {
-        self.validate_bucket_geometry(self.step)?;
-        let mut rows = vec![];
-        let mut corners = vec![];
-        for v in 0..self.order.len() {
-            if self.paired_vertices.as_ref().is_some_and(|known| !known[v]) {
-                rows.push(vec![]);
-                corners.push(vec![]);
-                continue;
+        layout: &[RowLayout],
+    ) -> Vec<Vec<Bucket>> {
+        let mut rows = Vec::with_capacity(layout.len());
+        let mut corners = Vec::with_capacity(layout.len());
+        for (v, row_layout) in layout.iter().enumerate() {
+            if forward {
+                self.stride[v] = row_layout.stride;
             }
             let lo = self.lower[v];
             let up = self.upper[v];
-            let mut total = 1usize;
-            for r in 0..self.dimensions {
-                let cells = (((up[r] + 1e-6) - lo[r]) / self.step[r]).floor() + 1.;
-                if forward {
-                    self.stride[v][r] = total;
-                }
-                total *= cells as usize;
-            }
+            let total = row_layout.count;
             let mut row = Vec::with_capacity(total);
             let mut points = Vec::with_capacity(total);
             let mut q = if forward { lo } else { up };
@@ -286,11 +282,21 @@ impl BucketGraph {
         let d = self.direction_mut(forward);
         let previous = std::mem::replace(&mut d.buckets, rows);
         d.corners = corners;
-        Ok(previous)
+        previous
     }
 
     pub fn rebuild<const D: usize>(&mut self, g: &Graph<D>, forward: bool) -> Result<()> {
-        self.regenerate(forward)?;
+        let layout = self.bucket_layout(self.step)?;
+        self.rebuild_with_layout(g, forward, &layout)
+    }
+
+    pub(super) fn rebuild_with_layout<const D: usize>(
+        &mut self,
+        g: &Graph<D>,
+        forward: bool,
+        layout: &[RowLayout],
+    ) -> Result<()> {
+        self.regenerate_retaining_buckets(forward, layout);
         let mut counter = 0;
         for position in 0..self.arc_order.len() {
             let index = self.arc_order[position];
@@ -325,19 +331,20 @@ impl BucketGraph {
     }
 
     pub(super) fn refresh_counts<const D: usize>(&mut self, g: &Graph<D>, forward: bool) {
-        let current = self
-            .direction(forward)
-            .buckets
-            .iter()
-            .flatten()
-            .filter(|b| b.reachable)
-            .map(|b| b.arcs.len())
-            .sum();
+        // Both directions use the original outgoing degree, including
+        // excluded physical arcs, as the denominator for fixing statistics.
+        let mut degrees = vec![0usize; g.vertices.len()];
+        for arc in &g.arcs {
+            degrees[arc.tail] += 1;
+        }
+        let mut current = 0;
         let mut maximum = 0;
-        for (v, row) in self.direction(forward).buckets.iter().enumerate() {
-            let original = self.order[v];
-            let degree = g.arcs.iter().filter(|a| a.tail == original).count();
-            maximum += row.iter().filter(|b| b.reachable).count() * degree;
+        for (&vertex, row) in self.order.iter().zip(&self.direction(forward).buckets) {
+            let degree = degrees[vertex];
+            for bucket in row.iter().filter(|b| b.reachable) {
+                current += bucket.arcs.len();
+                maximum += degree;
+            }
         }
         let d = self.direction_mut(forward);
         d.current_arcs = current;

@@ -73,7 +73,7 @@ impl BucketGraph {
         for (axis, &r) in resource_slots.iter().enumerate() {
             grid_steps[axis] = steps.get(r).copied().unwrap_or(0.);
         }
-        if paired_domains.is_some() && paired_base.is_none() {
+        if let (Some(domains), None) = (&paired_domains, paired_base) {
             grid_steps[0] = steps.first().copied().unwrap_or(0.);
             if !grid_steps[0].is_finite() {
                 return Err(invalid("finite paired bucket width required"));
@@ -81,9 +81,7 @@ impl BucketGraph {
             if grid_steps[0] <= 0. {
                 // Compatibility default: one exact interval bucket. A split
                 // strategy requires explicit positive registration instead.
-                let width = paired_domains
-                    .as_ref()
-                    .unwrap()
+                let width = domains
                     .iter()
                     .flatten()
                     .map(|w| w.upper - w.lower)
@@ -136,14 +134,14 @@ impl BucketGraph {
                     upper[h][r].min(a.bounds[slot].map_or(f64::INFINITY, |w| w.upper));
             }
         }
-        if paired_domains.is_some() {
+        if let Some(domains) = &paired_domains {
             let kernel = g.coupled_kernel().expect("paired bucket domains");
             for (i, arc) in g.arcs.iter().enumerate() {
                 let bounds = kernel
                     .paired_bucket_arc_bounds(i)
                     .ok_or_else(|| invalid("paired bucket arc bounds are unavailable"))?;
                 let head = internal[arc.head];
-                let known = paired_domains.as_ref().unwrap()[arc.head].is_some();
+                let known = domains[arc.head].is_some();
                 arc_lower[i][0] = if known {
                     bounds.lower.max(lower[head][0])
                 } else {
@@ -272,9 +270,10 @@ impl BucketGraph {
             arc_order,
         };
         grid.set_steps(grid_steps)?;
-        grid.rebuild(g, true)?;
+        let layout = grid.bucket_layout(grid.step)?;
+        grid.rebuild_with_layout(g, true, &layout)?;
         if bidirectional {
-            grid.rebuild(g, false)?;
+            grid.rebuild_with_layout(g, false, &layout)?;
         }
         grid.regenerate_jumps(g, true);
         if bidirectional {
