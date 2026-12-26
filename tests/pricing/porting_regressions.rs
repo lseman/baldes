@@ -3771,3 +3771,25 @@ fn check_covering_vertex_rounds(fixture: &str, iterations: i32, mixed: bool) {
         }
     }
 }
+
+#[test]
+fn repeated_fixing_preserves_exhaustive_routes_with_parallel_terminal_arcs() {
+    for mode in [0., 1., 2.] {
+        let mut s = solver(false, false);
+        s.set_option("BALDESuseComplBoundsInRedCostFixing", mode)
+            .unwrap();
+        s.bucket_steps[0] = 1.;
+        for tail in 1..=3 {
+            for cost in [-1., 20.] {
+                let id = s.graph.add_arc(tail, s.graph.sink, cost).unwrap();
+                s.graph.arc_mut(id).unwrap().consumption[0] = 2.;
+            }
+        }
+        let expected = exhaustive(&s.graph, false, 2.5);
+        assert!(!expected.is_empty());
+        let first = s.fix(5.).unwrap();
+        assert!(first.eliminated_forward + first.eliminated_backward > 0);
+        s.fix(2.5).unwrap();
+        assert_costs(&costs(s.enumerate(2.5).unwrap()), &expected);
+    }
+}

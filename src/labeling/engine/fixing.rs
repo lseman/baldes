@@ -3,16 +3,10 @@ use super::*;
 impl<const D: usize> LabelingEngine<D> {
     /// Fixing considers the complete bucket graph independently of the
     /// current pricing phase, including the waiting represented by a jump.
-    pub(super) fn extend_for_fixing(
-        &self,
-        g: &Graph<D>,
-        forward: bool,
-        arc: &BucketArc,
-        from: LabelRef<'_, D>,
-    ) -> Option<StoredLabel<D>> {
+    pub(super) fn fixing_context(&self) -> Context<'_, D> {
         let mut context = self.ctx();
         context.phase.jump_arcs = true;
-        context.extend(g, forward, arc, from)
+        context
     }
 
     /// A directional deletion is not physical path loss: a suffix in the
@@ -20,26 +14,31 @@ impl<const D: usize> LabelingEngine<D> {
     /// are rebuilt from surviving normal occurrences after publication.
     pub(super) fn physical_arc_survives_fixing(
         &self,
+        g: &Graph<D>,
         physical: usize,
         removals: &[(bool, std::collections::BTreeSet<usize>)],
     ) -> bool {
-        [true, false].into_iter().any(|forward| {
-            let removed = removals
-                .iter()
-                .find(|(direction, _)| *direction == forward)
-                .map(|(_, removed)| removed);
-            self.grid
-                .direction(forward)
-                .buckets
-                .iter()
-                .flatten()
-                .flat_map(|bucket| &bucket.arcs)
-                .any(|arc| {
-                    arc.jump.is_none()
-                        && arc.physical == physical
-                        && !removed.is_some_and(|removed| removed.contains(&arc.id))
-                })
-        })
+        let arc = &g.arcs[physical];
+        [(true, arc.tail), (false, arc.head)]
+            .into_iter()
+            .any(|(forward, vertex)| {
+                let removed = removals
+                    .iter()
+                    .find(|(direction, _)| *direction == forward)
+                    .map(|(_, removed)| removed);
+                self.grid
+                    .direction(forward)
+                    .buckets
+                    .get(self.grid.internal[vertex])
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|bucket| &bucket.arcs)
+                    .any(|arc| {
+                        arc.jump.is_none()
+                            && arc.physical == physical
+                            && !removed.is_some_and(|removed| removed.contains(&arc.id))
+                    })
+            })
     }
 
     /// Fix after exact completion at the same reduced costs. Symmetric search
@@ -159,21 +158,29 @@ impl<const D: usize> LabelingEngine<D> {
         }
         let mut report = FixingReport::default();
         let mut concatenation_tests = 0;
-        let mut removals = Vec::new();
+        let mut removals = Vec::with_capacity(2);
+        let context = self.ctx();
+        let fixing = self.fixing_context();
+        let mut extended = Vec::new();
+        let mut work = Vec::new();
         let mut terminal_witnesses = std::collections::BTreeSet::new();
         for forward in [true, false] {
             if self.consumption_joins && !forward {
                 continue;
             }
-            let mut cache = PairingCache::default();
-            let components = &self.grid.direction(forward).components;
+            // Predecessors stay at the same vertex, even for jump arcs.
+            let mut caches = vec![PairingCache::default(); self.grid.order.len()];
+            let direction = self.grid.direction(forward);
+            let opposite_forward = self.consumption_joins || !forward;
+            let opposite_grid = self.grid.direction(opposite_forward);
+            let storage = self.storage(opposite_forward);
+            let current = self.storage(forward);
             let mut removed = std::collections::BTreeSet::new();
-            for component in components {
+            for component in &direction.components {
                 for &source in component {
-                    let arcs = self.grid.direction(forward).buckets[source.vertex][source.bucket]
-                        .arcs
-                        .as_slice();
-                    for arc in arcs {
+                    let cache = &mut caches[source.vertex];
+                    let active = &current.buckets[source.vertex][source.bucket].active;
+                    for arc in &direction.buckets[source.vertex][source.bucket].arcs {
                         let physical = &g.arcs[arc.physical];
                         if physical.reduced_cost >= NO_ROUTE_COST {
                             continue;
@@ -195,34 +202,23 @@ impl<const D: usize> LabelingEngine<D> {
                             // predecessor buckets, even without active labels.
                             let inherited =
                                 cache.initialize(&self.grid, true, source, physical.id, target);
-                            let useful =
-                                !inherited.is_empty()
-                                    || self.forward.buckets[source.vertex][source.bucket]
-                                        .active
-                                        .iter()
-                                        .any(|&id| {
-                                            self.extend_for_fixing(
-                                                g,
-                                                true,
-                                                arc,
-                                                self.forward.labels.view(id),
-                                            )
-                                            .is_some_and(|label| {
-                                                self.ctx().terminal_cost(g, true, &label)
-                                                    < threshold
-                                            })
-                                        });
-                            cache.associations.insert(
-                                (source, physical.id),
-                                if useful { vec![0] } else { vec![] },
-                            );
-                            if !useful && arc.jump.is_none() {
+                            let useful = !inherited.is_empty()
+                                || active.iter().any(|&id| {
+                                    fixing
+                                        .extend(g, true, arc, current.labels.view(id))
+                                        .is_some_and(|label| {
+                                            context.terminal_cost(g, true, &label) < threshold
+                                        })
+                                });
+                            if useful {
+                                cache.associations.insert((source, physical.id), vec![0]);
+                            } else if arc.jump.is_none() {
                                 removed.insert(arc.id);
                             }
                             continue;
                         }
-                        let point = self.grid.direction(forward).corners[source.vertex]
-                            [arc.jump.unwrap_or(source.bucket)];
+                        let point =
+                            direction.corners[source.vertex][arc.jump.unwrap_or(source.bucket)];
                         let projected = self.grid.project(g, forward, arc.physical, point)?;
                         let arrival = projected
                             .map(|mut q| {
@@ -233,11 +229,7 @@ impl<const D: usize> LabelingEngine<D> {
                                             - q[r];
                                     }
                                 }
-                                self.grid.bucket_id_checked(
-                                    self.consumption_joins || !forward,
-                                    target,
-                                    q,
-                                )
+                                self.grid.bucket_id_checked(opposite_forward, target, q)
                             })
                             .transpose()
                             .map_err(|()| incomplete("fixing bucket index overflow"))?
@@ -248,17 +240,11 @@ impl<const D: usize> LabelingEngine<D> {
                             }
                             continue;
                         };
-                        let mut extended = vec![];
+                        extended.clear();
                         let mut minimum = NO_ROUTE_COST;
-                        for &id in
-                            &self.storage(forward).buckets[source.vertex][source.bucket].active
-                        {
-                            if let Some(l) = self.extend_for_fixing(
-                                g,
-                                forward,
-                                arc,
-                                self.storage(forward).labels.view(id),
-                            ) {
+                        for &id in active {
+                            if let Some(l) = fixing.extend(g, forward, arc, current.labels.view(id))
+                            {
                                 // An actual complete extension is independent
                                 // of the literal opposite-root key screen. Keep
                                 // this witness even when a completion gate rejects
@@ -274,7 +260,7 @@ impl<const D: usize> LabelingEngine<D> {
                                             && self.branching.accepts(&terminal_branch)
                                     }
                                     && self.backward.root.is_some_and(|root| {
-                                        self.ctx()
+                                        context
                                             .join_cost(
                                                 g,
                                                 g.sink,
@@ -291,8 +277,8 @@ impl<const D: usize> LabelingEngine<D> {
                                 // opposite labels may justify rejection here.
                                 if completion_mode != 0
                                     && !feasibility_only
-                                    && !self.ctx().completion_exists_in(
-                                        self.storage(self.consumption_joins || !forward),
+                                    && !context.completion_exists_in(
+                                        storage,
                                         g,
                                         forward,
                                         &l,
@@ -313,7 +299,7 @@ impl<const D: usize> LabelingEngine<D> {
                                 } else if paired_keys {
                                     minimum.min(key)
                                 } else {
-                                    minimum.min(self.ctx().resource_completion_key(
+                                    minimum.min(context.resource_completion_key(
                                         g,
                                         forward,
                                         l.coupled_state.as_deref(),
@@ -327,21 +313,19 @@ impl<const D: usize> LabelingEngine<D> {
                         let mut frontier =
                             cache.initialize(&self.grid, forward, source, physical.id, target);
                         if !extended.is_empty() {
-                            let mut work = vec![(arrival, 0usize)];
-                            while let Some((bucket, min)) = work.pop() {
-                                let storage = self.storage(self.consumption_joins || !forward);
-                                let storage_vertex = if self.consumption_joins
-                                    && target + 1 == self.grid.order.len()
-                                {
+                            let storage_vertex =
+                                if self.consumption_joins && target + 1 == self.grid.order.len() {
                                     0
                                 } else {
                                     target
                                 };
+                            work.push((arrival, 0usize));
+                            while let Some((bucket, min)) = work.pop() {
                                 let opposite = &storage.buckets[storage_vertex][bucket];
                                 let bound = if paired_keys {
                                     minimum + opposite.completion_bound(false)
                                 } else {
-                                    self.ctx()
+                                    context
                                         .completion_sum(minimum, opposite.completion_bound(false))
                                 };
                                 if bound >= threshold {
@@ -360,7 +344,7 @@ impl<const D: usize> LabelingEngine<D> {
                                         )
                                         .unwrap_or(f64::NEG_INFINITY);
                                         let key = if scan_all {
-                                            if !self.ctx().bucket_completion_feasible(
+                                            if !context.bucket_completion_feasible(
                                                 g,
                                                 forward,
                                                 l.coupled_state.as_deref(),
@@ -373,7 +357,7 @@ impl<const D: usize> LabelingEngine<D> {
                                         } else if paired_keys {
                                             key
                                         } else {
-                                            let Some(key) = self.ctx().bucket_completion(
+                                            let Some(key) = context.bucket_completion(
                                                 g,
                                                 forward,
                                                 l.into(),
@@ -394,7 +378,7 @@ impl<const D: usize> LabelingEngine<D> {
                                             let bound = if paired_keys {
                                                 key + other.key()
                                             } else {
-                                                self.ctx().completion_sum(key, other.key())
+                                                context.completion_sum(key, other.key())
                                             };
                                             if bound >= threshold {
                                                 break;
@@ -410,9 +394,9 @@ impl<const D: usize> LabelingEngine<D> {
                                             }
                                             concatenation_tests += 1;
                                             let cost = if forward {
-                                                self.ctx().join_cost(g, meeting, l.into(), other)
+                                                context.join_cost(g, meeting, l.into(), other)
                                             } else {
-                                                self.ctx().join_cost(g, meeting, other, l.into())
+                                                context.join_cost(g, meeting, other, l.into())
                                             };
                                             if cost.is_some_and(|c| c < threshold) {
                                                 update(&self.grid, &mut frontier, target, bucket);
@@ -421,10 +405,7 @@ impl<const D: usize> LabelingEngine<D> {
                                         }
                                     }
                                 }
-                                for p in self
-                                    .grid
-                                    .direction(self.consumption_joins || !forward)
-                                    .buckets[target][bucket]
+                                for p in opposite_grid.buckets[target][bucket]
                                     .predecessors
                                     .iter()
                                     .rev()
@@ -436,7 +417,11 @@ impl<const D: usize> LabelingEngine<D> {
                             }
                         }
                         let eliminate = !contains(&self.grid, &frontier, target, arrival);
-                        cache.associations.insert((source, physical.id), frontier);
+                        // Missing and empty frontiers are equivalent. An existing
+                        // nonempty frontier is inherited by initialize().
+                        if !frontier.is_empty() {
+                            cache.associations.insert((source, physical.id), frontier);
+                        }
                         // Jump arcs are regenerated from ordinary survivors;
                         // their frontier still informs successor buckets.
                         if eliminate && arc.jump.is_none() {
@@ -464,13 +449,16 @@ impl<const D: usize> LabelingEngine<D> {
             ));
         }
         for physical in terminal_witnesses {
-            if !self.physical_arc_survives_fixing(physical, &removals) {
+            if !self.physical_arc_survives_fixing(g, physical, &removals) {
                 return Err(incomplete(
                     "paired fixing screen contradicts an improving terminal witness",
                 ));
             }
         }
         for (forward, removed) in removals {
+            if removed.is_empty() {
+                continue;
+            }
             let direction = if forward {
                 &mut self.grid.forward
             } else {

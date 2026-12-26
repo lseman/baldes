@@ -582,7 +582,8 @@ fn fixing_extends_a_jump_with_waiting_when_pricing_jumps_are_disabled() {
     let label = prepared.forward.labels.view(root);
     let ordinary = prepared.ctx().extend(&graph, true, &jump, label).unwrap();
     let fixing = prepared
-        .extend_for_fixing(&graph, true, &jump, label)
+        .fixing_context()
+        .extend(&graph, true, &jump, label)
         .unwrap();
     assert_eq!(ordinary.resources[0], 0.);
     assert_eq!(fixing.resources[0], 2.);

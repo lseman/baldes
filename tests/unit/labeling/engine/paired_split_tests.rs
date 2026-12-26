@@ -251,7 +251,7 @@ fn paired_directional_fixing_keeps_the_backward_suffix_and_its_complete_route() 
         assert_eq!(report.eliminated_backward, 0, "mode {mode}");
         let engine = candidate.engine.as_mut().unwrap();
         let terminal = 1;
-        assert!(engine.physical_arc_survives_fixing(terminal, &[]));
+        assert!(engine.physical_arc_survives_fixing(&candidate.graph, terminal, &[]));
         let all_occurrences: Vec<_> = [true, false]
             .map(|forward| {
                 (
@@ -270,7 +270,7 @@ fn paired_directional_fixing_keeps_the_backward_suffix_and_its_complete_route() 
             })
             .into_iter()
             .collect();
-        assert!(!engine.physical_arc_survives_fixing(terminal, &all_occurrences));
+        assert!(!engine.physical_arc_survives_fixing(&candidate.graph, terminal, &all_occurrences));
         // Query the retained directional domain with both directions enabled.
         // Changing the public option normally discards the working grid, which
         // would conceal whether its actual backward suffix still works.
@@ -568,7 +568,7 @@ fn backward_terminal_suffix_preserves_a_route_after_all_forward_terminal_occurre
         .flat_map(|bucket| &bucket.arcs)
         .any(|arc| arc.physical == terminal && arc.jump.is_none()));
     let removals = vec![(true, forward_removed), (false, Default::default())];
-    assert!(engine.physical_arc_survives_fixing(terminal, &removals));
+    assert!(engine.physical_arc_survives_fixing(&candidate.graph, terminal, &removals));
     // Publish the one-direction deletion. The next solve rebuilds labels, so
     // this exercises an actual surviving suffix rather than a cached solution.
     for bucket in engine.grid.forward.buckets.iter_mut().flatten() {
