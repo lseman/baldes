@@ -13,8 +13,8 @@ impl Separation {
         let sink = n + m + 1;
         let nodes = n + m + 2;
         let mut cap = vec![vec![0.0; nodes]; nodes];
-        for c in 0..m {
-            cap[source][c] = self.columns[c].value * self.capacity;
+        for (c, column) in self.columns.iter().enumerate() {
+            cap[source][c] = column.value * self.capacity;
         }
         for e in 0..n {
             let node = m + e;
@@ -25,7 +25,7 @@ impl Separation {
         }
         let mut g = MinCutDigraph::new(cap);
         g.find_min_cut(source as i32, sink as i32);
-        let side = g.sink_side.clone();
+        let side = g.sink_side;
         let mut remaining = vec![false; nodes];
         let mut count: i32 = -1;
         if !side.is_empty() {
@@ -41,13 +41,6 @@ impl Separation {
         }
         let mut cand = Candidate::new(8, n);
         let mut queue: Vec<usize> = Vec::new();
-        let queue_insert = |q: &mut Vec<usize>, val: usize| {
-            if !q.contains(&val) {
-                // std::unordered_set inserts new elements at the front of the iteration list
-                q.insert(0, val);
-            }
-        };
-
         let absorb = |col: &ColumnInfo,
                       demand: &mut f64,
                       count: &mut i32,
@@ -59,27 +52,29 @@ impl Separation {
                     continue;
                 }
                 let d = self.demands[e];
-                if !(d > 1e-6) {
+                if d <= 1e-6 || d.is_nan() {
                     continue;
                 }
                 if !remaining.get(m + e).copied().unwrap_or(false) {
                     continue;
                 }
-                *demand = d + *demand;
+                *demand += d;
                 *count -= 1;
                 cand.set(e);
                 remaining[m + e] = false;
                 for &c in &self.customer_columns[e] {
                     if remaining.get(c).copied().unwrap_or(false) {
-                        queue_insert(queue, c);
+                        // Mark on discovery so each column enters the stack once.
+                        remaining[c] = false;
+                        queue.push(c);
                     }
                 }
             }
         };
 
         if total - 1e-6 > g.excess[sink] && count > 0 {
-            for idx in 0..(side.len().saturating_sub(1)) {
-                let v = side[idx] as usize;
+            for &node in side.iter().take(side.len().saturating_sub(1)) {
+                let v = node as usize;
                 if !remaining.get(v).copied().unwrap_or(false) {
                     continue;
                 }
@@ -102,9 +97,7 @@ impl Separation {
                     &mut remaining,
                     &mut queue,
                 );
-                while !queue.is_empty() {
-                    let c = queue.remove(0);
-                    remaining[c] = false;
+                while let Some(c) = queue.pop() {
                     count -= 1;
                     let col = &self.columns[c];
                     weight += col.value;

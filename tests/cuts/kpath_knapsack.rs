@@ -1795,3 +1795,63 @@ fn exact_knapsack_cache_matches_scaled_master_coefficients_and_retains_small_dua
     assert!(!cache.active);
     assert_eq!(cache.cost(&[8.]), 0.);
 }
+
+#[test]
+fn min_cut_tracks_terminals_and_active_nodes_beyond_1024() {
+    use baldes::cuts::mincut::MinCutDigraph;
+
+    for nodes in [1024, 1025, 1028] {
+        let source = nodes - 2;
+        let sink = nodes - 1;
+        let middle = nodes - 3;
+        let mut capacity = vec![vec![0.; nodes]; nodes];
+        capacity[source][0] = 1.;
+        capacity[source][1] = 2.;
+        capacity[0][middle] = 1.;
+        capacity[1][middle] = 2.;
+        capacity[middle][sink] = 3.;
+        let mut graph = MinCutDigraph::new(capacity);
+        for expected in [3., 2.] {
+            graph.set_arc_value(middle as i32, sink as i32, expected);
+            graph.find_min_cut(source as i32, sink as i32);
+            assert_eq!(graph.excess[sink], expected, "{nodes} nodes");
+        }
+    }
+}
+
+#[test]
+fn min_cut_matches_exhaustive_directed_partitions() {
+    use baldes::cuts::mincut::MinCutDigraph;
+    let mut rng = baldes::rng::Xoroshiro128Plus::from_seed(2026);
+    for n in 3..=9 {
+        for _ in 0..32 {
+            let mut capacity = vec![vec![0.; n]; n];
+            for (i, row) in capacity.iter_mut().enumerate() {
+                for (j, value) in row.iter_mut().enumerate() {
+                    if i != j && rng.next() % 3 == 0 {
+                        *value = (1 + rng.next() % 5) as f64;
+                    }
+                }
+            }
+            let mut graph = MinCutDigraph::new(capacity);
+            graph.find_min_cut(0, (n - 1) as i32);
+            let expected = (0..1usize << (n - 2))
+                .map(|mask| {
+                    let source_side = (mask << 1) | 1;
+                    let mut cost = 0.;
+                    for (i, row) in graph.capacity.iter().enumerate() {
+                        if source_side & (1 << i) != 0 {
+                            for (j, value) in row.iter().enumerate() {
+                                if source_side & (1 << j) == 0 {
+                                    cost += value;
+                                }
+                            }
+                        }
+                    }
+                    cost
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert_eq!(graph.excess[n - 1], expected, "{n} nodes");
+        }
+    }
+}

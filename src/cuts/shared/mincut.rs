@@ -1,28 +1,25 @@
 //! Push-relabel minimum cut with gap relabelling, from the C++ reference
 //! `native/separation/StrongKPathSeparation.h` (MinCutDigraph).
-use super::bits::Bits1024;
+
+use std::collections::VecDeque;
 
 #[derive(Clone, Debug, Default)]
 pub struct MinCutDigraph {
     pub source: i32,
     pub sink: i32,
-    current: i32,
-    arc_tail: i32,
-    arc_head: i32,
     dead_source_neighbours: Vec<i32>,
     zero_row: Vec<f64>,
     pub source_side: Vec<i32>,
-    in_source_side: Bits1024,
+    in_source_side: Vec<bool>,
     pub sink_side: Vec<i32>,
-    in_sink_side: Bits1024,
-    active: Vec<i32>,
-    is_active: Bits1024,
+    in_sink_side: Vec<bool>,
+    active: VecDeque<i32>,
+    is_active: Vec<bool>,
     labels: Vec<i32>,
     pub excess: Vec<f64>,
     adjacency: Vec<Vec<i32>>,
     pub capacity: Vec<Vec<f64>>,
     residual: Vec<Vec<f64>>,
-    flow: Vec<Vec<f64>>,
 }
 fn erase_value(v: &mut Vec<i32>, x: i32) {
     if let Some(i) = v.iter().position(|&y| y == x) {
@@ -69,24 +66,19 @@ impl MinCutDigraph {
         let n = self.capacity.len();
         self.excess.resize(n, 0.);
         self.excess.fill(0.);
-        self.flow.resize_with(n, Vec::new);
-        for row in &mut self.flow {
-            row.resize(n, 0.);
-            row.fill(0.);
-        }
         self.source_side.clear();
-        self.in_source_side.clear();
+        self.in_source_side.resize(n, false);
+        self.in_source_side.fill(false);
         self.source_side.push(self.source);
-        self.in_source_side.set(self.source as usize);
+        self.in_source_side[self.source as usize] = true;
         self.sink_side.clear();
-        self.in_sink_side.clear();
-        for i in 0..n {
-            self.sink_side.push(i as i32);
-            self.in_sink_side.set(i);
-        }
-        erase_value(&mut self.sink_side, self.source);
-        self.in_sink_side.reset(self.source as usize);
-        self.is_active.clear();
+        self.in_sink_side.resize(n, true);
+        self.in_sink_side.fill(true);
+        self.sink_side
+            .extend((0..n as i32).filter(|&i| i != self.source));
+        self.in_sink_side[self.source as usize] = false;
+        self.is_active.resize(n, false);
+        self.is_active.fill(false);
         self.active.clear();
         let s = self.source as usize;
         for idx in 0..self.adjacency[s].len() {
@@ -100,100 +92,67 @@ impl MinCutDigraph {
                     self.dead_source_neighbours.push(j);
                 }
             } else {
-                self.active.push(j);
-                self.is_active.set(uj);
+                self.active.push_back(j);
+                self.is_active[uj] = true;
             }
-            self.flow[s][uj] += d;
-            self.flow[uj][s] -= d;
             self.residual[s][uj] -= d;
-            self.residual[uj][s] = d + self.residual[uj][s];
+            self.residual[uj][s] += d;
         }
-        self.labels = vec![1; n];
+        self.labels.resize(n, 1);
+        self.labels.fill(1);
         self.labels[self.sink as usize] = 0;
     }
-    fn admissible_arc(&mut self) {
-        let u = self.current;
-        let uu = u as usize;
-        self.arc_tail = 0;
-        self.arc_head = 0;
-        let candidates: &Vec<i32> = if self.adjacency[uu].len() < self.sink_side.len() {
-            &self.adjacency[uu]
+    fn sink_candidates(&self, u: usize) -> impl Iterator<Item = i32> + '_ {
+        let use_adjacency = self.adjacency[u].len() < self.sink_side.len();
+        let candidates = if use_adjacency {
+            &self.adjacency[u]
         } else {
             &self.sink_side
         };
-        let use_adjacency = self.adjacency[uu].len() < self.sink_side.len();
-        let found = candidates.iter().copied().find(|&w| {
-            let uw = w as usize;
-            (!use_adjacency || self.in_sink_side.test(uw))
-                && self.labels[uu] == self.labels[uw] + 1
-                && self.residual[uu][uw] > 1e-6
-        });
-        if let Some(w) = found {
-            self.arc_tail = u;
-            self.arc_head = w;
-        }
+        candidates.iter().copied().filter(move |&w| {
+            let v = w as usize;
+            !use_adjacency || self.in_sink_side[v]
+        })
     }
-    fn relabel(&mut self) {
-        let u = self.current;
+
+    fn relabel(&mut self, u: i32) {
         let uu = u as usize;
-        for idx in 0..self.sink_side.len() {
-            let v = self.sink_side[idx];
-            if v == u || self.labels[v as usize] != self.labels[uu] {
-                continue;
-            }
-            let mut min_label = 99;
-            let use_adjacency = self.adjacency[uu].len() < self.sink_side.len();
-            let candidates = if use_adjacency {
-                &self.adjacency[uu]
-            } else {
-                &self.sink_side
-            };
-            for &w in candidates {
-                let uw = w as usize;
-                if use_adjacency && !self.in_sink_side.test(uw) {
-                    continue;
-                }
-                if !(self.residual[uu][uw] > 1e-6) {
-                    continue;
-                }
-                let l = self.labels[uw] + 1;
-                if min_label > l {
-                    min_label = l;
-                }
-            }
-            if min_label != 99 {
-                self.labels[uu] = min_label;
+        if self
+            .sink_side
+            .iter()
+            .any(|&v| v != u && self.labels[v as usize] == self.labels[uu])
+        {
+            let min_label = self
+                .sink_candidates(uu)
+                .filter(|&w| self.residual[uu][w as usize] > 1e-6)
+                .map(|w| self.labels[w as usize])
+                .min();
+            if let Some(label) = min_label {
+                self.labels[uu] = label + 1;
                 return;
             }
             self.source_side.push(u);
-            self.in_source_side.set(uu);
+            self.in_source_side[uu] = true;
             erase_value(&mut self.sink_side, u);
-            self.in_sink_side.reset(uu);
-            if self.is_active.test(uu) {
-                erase_value(&mut self.active, u);
-                self.is_active.reset(uu);
+            self.in_sink_side[uu] = false;
+            if self.is_active[uu] {
+                self.active.pop_front();
+                self.is_active[uu] = false;
             }
             return;
         }
-        let mut removed = vec![];
-        for idx in 0..self.sink_side.len() {
-            let v = self.sink_side[idx];
+        self.sink_side.retain(|&v| {
             let uv = v as usize;
             if self.labels[uv] < self.labels[uu] {
-                continue;
+                return true;
             }
             self.source_side.push(v);
-            self.in_source_side.set(uv);
-            removed.push(idx);
-            self.in_sink_side.reset(uv);
-            if self.is_active.test(uv) {
-                erase_value(&mut self.active, v);
-                self.is_active.reset(uv);
-            }
-        }
-        for (k, &idx) in removed.iter().enumerate() {
-            self.sink_side.remove(idx - k);
-        }
+            self.in_source_side[uv] = true;
+            self.in_sink_side[uv] = false;
+            self.is_active[uv] = false;
+            false
+        });
+        self.active.retain(|&v| self.is_active[v as usize]);
     }
     /// Discharges the first active node or relabels it; `sink_side` then holds
     /// the sink side of the cut.
@@ -201,57 +160,47 @@ impl MinCutDigraph {
         self.source = source;
         self.sink = sink;
         self.initialize();
-        while !self.active.is_empty() {
-            let mut finished = false;
-            loop {
-                self.current = self.active[0];
-                self.admissible_arc();
-                if self.arc_tail + self.arc_head < 1 {
-                    break;
-                }
-                let uu = self.current as usize;
-                let (a, b) = (self.arc_tail as usize, self.arc_head as usize);
-                let res = self.residual[a][b];
-                let delta = if self.excess[uu] <= res {
-                    self.excess[uu]
-                } else {
-                    res
-                };
-                self.excess[a] -= delta;
-                self.excess[b] += delta;
-                self.flow[b][a] -= delta;
-                self.flow[a][b] += delta;
-                self.residual[a][b] -= delta;
-                self.residual[b][a] = delta + self.residual[b][a];
-                if self.excess[uu] == 0.0 {
-                    self.active.remove(0);
-                    self.is_active.reset(uu);
-                }
-                let h = self.arc_head;
-                if h != self.sink && self.excess[b] > 1e-6 && !self.is_active.test(h as usize) {
-                    self.active.push(h);
-                    self.is_active.set(b);
-                }
-                let labels = &self.labels;
-                self.active
-                    .sort_by(|x, y| labels[*y as usize].cmp(&labels[*x as usize]));
-                if self.active.is_empty() {
-                    finished = true;
-                    break;
-                }
+        while let Some(&u) = self.active.front() {
+            let a = u as usize;
+            let head = self.sink_candidates(a).find(|&w| {
+                self.labels[a] == self.labels[w as usize] + 1 && self.residual[a][w as usize] > 1e-6
+            });
+            let Some(h) = head else {
+                self.relabel(u);
+                continue;
+            };
+            let b = h as usize;
+            let res = self.residual[a][b];
+            let delta = if self.excess[a] <= res {
+                self.excess[a]
+            } else {
+                res
+            };
+            self.excess[a] -= delta;
+            self.excess[b] += delta;
+            self.residual[a][b] -= delta;
+            self.residual[b][a] += delta;
+            if self.excess[a] == 0.0 {
+                self.active.pop_front();
+                self.is_active[a] = false;
             }
-            if finished {
-                break;
+            if h != self.sink && self.excess[b] > 1e-6 && !self.is_active[b] {
+                // Relabel only raises the first node. Insert after equal
+                // labels to retain the stable discharge order.
+                let pos = self
+                    .active
+                    .partition_point(|&v| self.labels[v as usize] >= self.labels[b]);
+                self.active.insert(pos, h);
+                self.is_active[b] = true;
             }
-            self.relabel();
         }
         for v in std::mem::take(&mut self.dead_source_neighbours) {
             let uv = v as usize;
-            if self.in_source_side.test(uv) {
-                self.in_source_side.reset(uv);
+            if self.in_source_side[uv] {
+                self.in_source_side[uv] = false;
                 erase_value(&mut self.source_side, v);
             } else if v != self.sink {
-                self.in_sink_side.reset(uv);
+                self.in_sink_side[uv] = false;
                 erase_value(&mut self.sink_side, v);
             }
         }
