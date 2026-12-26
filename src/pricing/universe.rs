@@ -1,5 +1,6 @@
 //! Elementary enumeration, inspection, and reduced-cost fixing.
 use super::*;
+use crate::graph::coupled::descriptor::{FrontierBudget, FrontierOutcome, FrontierUnknown};
 
 pub(super) fn is_enumeration_interruption(message: &str) -> bool {
     matches!(
@@ -434,6 +435,50 @@ impl<const D: usize> Solver<D> {
         ))
     }
 
+    fn current_enumeration(&self) -> std::result::Result<&Enumeration<D>, &'static str> {
+        let universe = self
+            .enumeration
+            .as_ref()
+            .filter(|u| u.completed)
+            .ok_or("completed enumeration unavailable")?;
+        if !self
+            .enumeration_snapshot
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.same_topology(&self.graph))
+        {
+            return Err("enumerated graph changed");
+        }
+        Ok(universe)
+    }
+
+    fn prepare_front_route(
+        &self,
+        arcs: &[i32],
+        mut budget: FrontierBudget,
+    ) -> std::result::Result<(&Enumeration<D>, Vec<usize>, FrontierBudget), FrontierUnknown> {
+        let started = std::time::Instant::now();
+        // Charge the same worst-case scan budget regardless of lookup strategy.
+        budget.max_operations = arcs
+            .len()
+            .checked_mul(self.graph.arcs.len())
+            .and_then(|work| budget.max_operations.checked_sub(work))
+            .ok_or(FrontierUnknown::WorkLimit)?;
+        let universe = self
+            .current_enumeration()
+            .map_err(FrontierUnknown::Unsupported)?;
+        let indices = self
+            .graph
+            .first_arc_positions(arcs.iter().copied(), arcs.len())
+            .ok_or(FrontierUnknown::Unsupported("enumerated arc unavailable"))?;
+        if let Some(limit) = &mut budget.max_elapsed {
+            *limit = limit.saturating_sub(started.elapsed());
+            if limit.is_zero() {
+                return Err(FrontierUnknown::Deadline);
+            }
+        }
+        Ok((universe, indices, budget))
+    }
+
     /// Return the raw paired selection retained for an enumerated route.
     /// Resource indices follow coupled-descriptor order; `None` selects the
     /// first installed paired program.
@@ -445,58 +490,13 @@ impl<const D: usize> Solver<D> {
     ) -> crate::graph::coupled::descriptor::FrontierOutcome<
         crate::graph::coupled::descriptor::MachineConcatenation,
     > {
-        use crate::graph::coupled::descriptor::{FrontierBudget, FrontierOutcome, FrontierUnknown};
-        let started = std::time::Instant::now();
-        let Some(remaining_work) = arcs
-            .len()
-            .checked_mul(self.graph.arcs.len())
-            .and_then(|work| budget.max_operations.checked_sub(work))
-        else {
-            return FrontierOutcome::Unknown(FrontierUnknown::WorkLimit);
+        let (universe, indices, remaining) = match self.prepare_front_route(arcs, budget) {
+            Ok(route) => route,
+            Err(reason) => return FrontierOutcome::Unknown(reason),
         };
-        let Some(universe) = self
-            .enumeration
-            .as_ref()
-            .filter(|universe| universe.completed)
-        else {
-            return FrontierOutcome::Unknown(FrontierUnknown::Unsupported(
-                "completed enumeration unavailable",
-            ));
-        };
-        if !self
-            .enumeration_snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.same_topology(&self.graph))
-        {
-            return FrontierOutcome::Unknown(FrontierUnknown::Unsupported(
-                "enumerated graph changed",
-            ));
-        }
-        let Some(indices) = arcs
-            .iter()
-            .map(|id| self.graph.arcs.iter().position(|arc| arc.id == *id))
-            .collect::<Option<Vec<_>>>()
-        else {
-            return FrontierOutcome::Unknown(FrontierUnknown::Unsupported(
-                "enumerated arc unavailable",
-            ));
-        };
-        let remaining_time = budget
-            .max_elapsed
-            .map(|limit| limit.saturating_sub(started.elapsed()));
-        if remaining_time.is_some_and(|time| time.is_zero()) {
-            return FrontierOutcome::Unknown(FrontierUnknown::Deadline);
-        }
-        universe.paths.machine_paired_selection(
-            &self.graph,
-            &indices,
-            resource,
-            FrontierBudget {
-                max_operations: remaining_work,
-                max_elapsed: remaining_time,
-                ..budget
-            },
-        )
+        universe
+            .paths
+            .machine_paired_selection(&self.graph, &indices, resource, remaining)
     }
 
     /// Reconstruct raw paired-program values for a retained enumerated route.
@@ -535,48 +535,10 @@ impl<const D: usize> Solver<D> {
     ) -> crate::graph::coupled::descriptor::FrontierOutcome<
         crate::graph::coupled::descriptor::MachineJoinedPathReconstruction,
     > {
-        use crate::graph::coupled::descriptor::{FrontierOutcome, FrontierUnknown};
-        let started = std::time::Instant::now();
-        let Some(remaining_work) = arcs
-            .len()
-            .checked_mul(self.graph.arcs.len())
-            .and_then(|work| budget.max_operations.checked_sub(work))
-        else {
-            return FrontierOutcome::Unknown(FrontierUnknown::WorkLimit);
+        let (universe, indices, remaining) = match self.prepare_front_route(arcs, budget) {
+            Ok(route) => route,
+            Err(reason) => return FrontierOutcome::Unknown(reason),
         };
-        let Some(universe) = self
-            .enumeration
-            .as_ref()
-            .filter(|universe| universe.completed)
-        else {
-            return FrontierOutcome::Unknown(FrontierUnknown::Unsupported(
-                "completed enumeration unavailable",
-            ));
-        };
-        if !self
-            .enumeration_snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.same_topology(&self.graph))
-        {
-            return FrontierOutcome::Unknown(FrontierUnknown::Unsupported(
-                "enumerated graph changed",
-            ));
-        }
-        let Some(indices) = arcs
-            .iter()
-            .map(|id| self.graph.arcs.iter().position(|arc| arc.id == *id))
-            .collect::<Option<Vec<_>>>()
-        else {
-            return FrontierOutcome::Unknown(FrontierUnknown::Unsupported(
-                "enumerated arc unavailable",
-            ));
-        };
-        let remaining_time = budget
-            .max_elapsed
-            .map(|limit| limit.saturating_sub(started.elapsed()));
-        if remaining_time.is_some_and(|remaining| remaining.is_zero()) {
-            return FrontierOutcome::Unknown(FrontierUnknown::Deadline);
-        }
         universe
             .paths
             .reconstruct_front_program_resource_with_debug(
@@ -584,41 +546,20 @@ impl<const D: usize> Solver<D> {
                 &indices,
                 resource,
                 debug_level,
-                crate::graph::coupled::descriptor::FrontierBudget {
-                    max_operations: remaining_work,
-                    max_elapsed: remaining_time,
-                    ..budget
-                },
+                remaining,
             )
     }
 
     /// Replay the raw custom-resource recorder for a retained enumerated
     /// route, using the public arc IDs in [`crate::Route::arcs`].
     pub fn record_enumerated_custom_machine_path(&self, arcs: &[i32]) -> Result<Option<f64>> {
-        let Some(universe) = self
-            .enumeration
-            .as_ref()
-            .filter(|universe| universe.completed)
-        else {
+        let Ok(universe) = self.current_enumeration() else {
             return Ok(None);
         };
-        if !self
-            .enumeration_snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.same_topology(&self.graph))
-        {
-            return Ok(None);
-        }
-        let indices = arcs
-            .iter()
-            .map(|id| {
-                self.graph
-                    .arcs
-                    .iter()
-                    .position(|arc| arc.id == *id)
-                    .ok_or_else(|| invalid("enumerated arc unavailable"))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let indices = self
+            .graph
+            .first_arc_positions(arcs.iter().copied(), arcs.len())
+            .ok_or_else(|| invalid("enumerated arc unavailable"))?;
         universe
             .paths
             .record_custom_machine_path(&self.graph, &indices)
@@ -630,30 +571,13 @@ impl<const D: usize> Solver<D> {
         arcs: &[i32],
         resource: usize,
     ) -> Result<Option<f64>> {
-        let Some(universe) = self
-            .enumeration
-            .as_ref()
-            .filter(|universe| universe.completed)
-        else {
+        let Ok(universe) = self.current_enumeration() else {
             return Ok(None);
         };
-        if !self
-            .enumeration_snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.same_topology(&self.graph))
-        {
-            return Ok(None);
-        }
-        let indices = arcs
-            .iter()
-            .map(|id| {
-                self.graph
-                    .arcs
-                    .iter()
-                    .position(|arc| arc.id == *id)
-                    .ok_or_else(|| invalid("enumerated arc unavailable"))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let indices = self
+            .graph
+            .first_arc_positions(arcs.iter().copied(), arcs.len())
+            .ok_or_else(|| invalid("enumerated arc unavailable"))?;
         universe
             .paths
             .record_custom_machine_resource_path(&self.graph, &indices, resource)
