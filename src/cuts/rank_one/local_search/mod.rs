@@ -99,13 +99,16 @@ pub struct LocalSearch<const COVERING: bool> {
     row_max_count: Vec<i32>,
     rng: MinStdRandom,
     covering_rng: GnuRand,
+    screen: SwapScreen,
 }
 
 mod bitset;
 mod construction;
 mod gain;
+mod screen;
 mod search;
 mod workspace;
+use screen::SwapScreen;
 use workspace::SearchWorkspace;
 
 #[cfg(test)]

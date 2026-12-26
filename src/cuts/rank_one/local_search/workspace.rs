@@ -1,4 +1,5 @@
 //! Task-local buffers retained across randomized local-search starts.
+use super::screen::ScreenScratch;
 use super::LocalSearch;
 
 #[derive(Default)]
@@ -12,6 +13,7 @@ pub(super) struct SearchWorkspace {
     pub(super) decreased: Vec<Vec<u64>>,
     pub(super) in_cut: Vec<usize>,
     pub(super) active_rows: Vec<(usize, u32)>,
+    pub(super) screen: ScreenScratch,
 }
 
 impl SearchWorkspace {
@@ -48,6 +50,12 @@ impl SearchWorkspace {
                     }
                 }
             }
+            // A row already in the cut can push a screened state past the
+            // largest reachable one; its estimate is never read.
+            self.screen.set_coefficients(
+                (0..=max_state + max_change)
+                    .map(|s| f64::from(LocalSearch::<COVERING>::divide(s, denominator))),
+            );
             self.key = Some(key);
         }
         self.row_multipliers.resize(rows, 0);

@@ -74,6 +74,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                 }
             }
         }
+        let screen = SwapScreen::new::<COVERING>(cols, &column_indices, rows);
         Self {
             column_indices,
             num_rows,
@@ -90,6 +91,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
             row_max_count,
             rng: MinStdRandom::new(),
             covering_rng: parent.covering_search_rng.clone(),
+            screen,
         }
     }
 

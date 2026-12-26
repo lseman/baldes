@@ -88,6 +88,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
             decreased,
             in_cut,
             active_rows,
+            screen,
             ..
         } = workspace;
         for (i, &r) in rows.iter().enumerate() {
@@ -122,12 +123,14 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
             }
         }
         let use_neighbours = !COVERING && parent.packing_distances_defined;
+        let margin = self.screen.margin(max_rhs);
         loop {
             in_cut.clear();
             in_cut.extend((0..self.num_rows as usize).filter(|&r| row_multipliers[r] > 0));
             if in_cut.is_empty() {
                 break;
             }
+            self.screen.set_multipliers(row_multipliers, in_cut, screen);
             let mut best = 0.0f64;
             let (mut best_in, mut best_out) = (-1i32, -1i32);
             for &row_out in in_cut.iter() {
@@ -143,6 +146,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                         }
                     }
                 }
+                let estimates = self.screen.estimate(row_out, m_out, screen);
                 for row_in in 0..self.num_rows as usize {
                     let m_in = row_multipliers[row_in];
                     if m_in == m_out || (m_in > 0 && row_out > row_in) {
@@ -150,6 +154,19 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                     }
                     if use_neighbours && !bit(&mask, row_in) {
                         continue;
+                    }
+                    if m_in == 0 {
+                        // Skip swaps that cannot pass the test below even
+                        // after rounding in the estimate and exact score.
+                        let estimate = estimates[row_in];
+                        let hopeless = if COVERING {
+                            estimate - margin >= best - 1e-6
+                        } else {
+                            estimate + margin <= 1e-6 + best
+                        };
+                        if hopeless {
+                            continue;
+                        }
                     }
                     for l in 0..=max_rhs.max(0) as usize {
                         increased[l].iter_mut().for_each(|w| *w = 0);
