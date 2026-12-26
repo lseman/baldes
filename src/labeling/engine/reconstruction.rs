@@ -1,29 +1,48 @@
 use super::*;
 
 impl<const D: usize> LabelingEngine<D> {
-    /// getPrevLabelPtr: every predecessor must still be active
-    /// or archived in its bucket. A dominated expanded label that was not
-    /// archived is gone, and candidates through it cannot be recorded.
-    pub(super) fn physical_path(&self, forward: bool, mut id: usize) -> Option<Vec<usize>> {
-        let s = self.storage(forward);
-        let mut arcs = vec![];
-        loop {
-            let l = s.labels.view(id);
-            if let Some(a) = l.arc() {
-                arcs.push(a);
+    // Trace each half once. Forward labels carry the actual waiting schedule,
+    // while suffix arcs already appear in travel order as we follow parents.
+    fn trace_route(
+        &self,
+        pair: (Option<usize>, Option<usize>),
+    ) -> Option<(Vec<usize>, Vec<&[f64]>)> {
+        let mut arcs = Vec::new();
+        let mut prefix = Vec::new();
+        for (is_prefix, start) in [(true, pair.0), (false, pair.1)] {
+            let Some(id) = start else { continue };
+            let storage = self.storage(is_prefix || self.consumption_joins);
+            let mut label = storage.labels.view(id);
+            arcs.reserve(label.hops());
+            if is_prefix {
+                prefix.reserve(label.hops() + 1);
             }
-            let Some(parent) = l.parent() else { break };
-            let p = s.labels.view(parent);
-            let bucket = &s.buckets[p.bucket().vertex][p.bucket().bucket];
-            if !bucket.active.contains(&parent) && !bucket.archived.contains(&parent) {
-                return None;
+            loop {
+                if is_prefix {
+                    prefix.push(label.resources());
+                }
+                if let Some(arc) = label.arc() {
+                    arcs.push(if !is_prefix && self.consumption_joins {
+                        self.reverse[arc]
+                    } else {
+                        arc
+                    });
+                }
+                let Some(parent) = label.parent() else { break };
+                label = storage.labels.view(parent);
+                let id = label.bucket();
+                let bucket = &storage.buckets[id.vertex][id.bucket];
+                // Expanded labels must still be active or archived to record the path.
+                if !bucket.active.contains(&parent) && !bucket.archived.contains(&parent) {
+                    return None;
+                }
             }
-            id = parent;
+            if is_prefix {
+                arcs.reverse();
+                prefix.reverse();
+            }
         }
-        if forward {
-            arcs.reverse();
-        }
-        Some(arcs)
+        Some((arcs, prefix))
     }
 
     /// recordSolution; `None` when a predecessor is missing.
@@ -33,39 +52,14 @@ impl<const D: usize> LabelingEngine<D> {
         pair: (Option<usize>, Option<usize>),
         cost: f64,
     ) -> Result<Option<Route>> {
-        let mut arcs = match pair.0 {
-            Some(i) => match self.physical_path(true, i) {
-                Some(arcs) => arcs,
-                None => return Ok(None),
-            },
-            None => vec![],
+        let Some((arcs, prefix_states)) = self.trace_route(pair) else {
+            return Ok(None);
         };
-        if let Some(i) = pair.1 {
-            let Some(suffix) = self.physical_path(self.consumption_joins, i) else {
-                return Ok(None);
-            };
-            if self.consumption_joins {
-                arcs.extend(suffix.into_iter().rev().map(|a| self.reverse[a]));
-            } else {
-                arcs.extend(suffix);
-            }
-        }
-        let mut nodes = vec![g.source as i32];
-        let mut q = crate::graph::ResourceValues::filled(g.resources.len(), 0.);
-        for r in 0..g.resources.len() {
-            q[r] = g
-                .root_resource(r, true)
-                .ok_or_else(|| invalid("initial resource outside source windows"))?;
-        }
-        let mut prefix_states = vec![];
-        let mut current = pair.0;
-        while let Some(id) = current {
-            let label = self.forward.labels.view(id);
-            prefix_states.push(crate::graph::ResourceValues::from_slice(label.resources()));
-            current = label.parent();
-        }
-        prefix_states.reverse();
-        let mut resource_profile = vec![q[..g.resources.len()].to_vec()];
+        let mut nodes = Vec::with_capacity(arcs.len() + 1);
+        nodes.push(g.source as i32);
+        let mut q = g.source_resources()?;
+        let mut resource_profile = Vec::with_capacity(arcs.len() + 1);
+        resource_profile.push(q[..g.resources.len()].to_vec());
         let mut original_cost = 0.;
         for (position, &index) in arcs.iter().enumerate() {
             let a = &g.arcs[index];
@@ -77,7 +71,9 @@ impl<const D: usize> LabelingEngine<D> {
             // Forward labels retain waiting imposed by jump arcs. Replaying
             // their arcs at earliest arrival would collapse distinct schedules.
             // Continue the backward suffix from the actual forward state.
-            q = prefix_states.get(position + 1).cloned().unwrap_or(extended);
+            q = prefix_states.get(position + 1).map_or(extended, |state| {
+                crate::graph::ResourceValues::from_slice(state)
+            });
             resource_profile.push(q[..g.resources.len()].to_vec());
             nodes.push(a.head as i32);
             original_cost += a.cost;

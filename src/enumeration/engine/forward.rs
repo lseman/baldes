@@ -55,7 +55,7 @@ impl<const D: usize> Enumeration<D> {
         let mut root = Label {
             id: 0,
             vertex: g.source,
-            resources: crate::graph::ResourceValues::filled(g.resources.len(), 0.),
+            resources: g.source_resources()?,
             reduced_cost: 0.,
             original_cost: 0.,
             visited: [0; 16],
@@ -69,11 +69,6 @@ impl<const D: usize> Enumeration<D> {
             branch_state: branching.filter(|b| b.resources != 0).map(|_| None),
             coupled_state: g.coupled_kernel().map(|k| k.root(true)),
         };
-        for r in 0..g.resources.len() {
-            root.resources[r] = g
-                .root_resource(r, true)
-                .ok_or_else(|| invalid("initial resource outside source windows"))?;
-        }
         if !root.add_elements(&g.vertices[g.source].elements) {
             return Err(invalid("invalid source elementarity sets"));
         }

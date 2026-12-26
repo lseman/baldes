@@ -26,18 +26,16 @@ pub struct PathStorage {
     pub checks: u64,
     /// Arc-flow branching distinguishes orderings of the same customer set.
     pub(super) preserve_arc_paths: bool,
-    export_partitions: Vec<u32>,
     export_ranks: std::collections::HashMap<u32, usize>,
     // Preserve the native partition's actual insertion order. Reconstructing
     // it from surviving insertion times is not valid with tolerant ordering.
     export_rows: Arc<Vec<Vec<(Arc<[usize]>, f64)>>>,
-    // One index supplies both deduplication and canonical insertion order.
-    // Forks share its immutable keys until a child changes membership.
-    path_order: Arc<HashMap<Arc<[usize]>, usize>>,
+    // Only arc-preserving enumeration needs exact path deduplication.
+    // Original costs stay fixed when inspection updates reduced costs.
+    preserved_costs: Arc<HashMap<Arc<[usize]>, f64>>,
     // Raw machine join values are diagnostic metadata, not source costs.
     machine_contributions: Arc<HashMap<Arc<[usize]>, MachineRetainedJoin>>,
     machine_identity: Option<Arc<()>>,
-    next_path: usize,
 }
 impl PathStorage {
     pub fn new(partitions: usize) -> Result<Self> {
@@ -49,40 +47,49 @@ impl PathStorage {
             len: 0,
             checks: 0,
             preserve_arc_paths: false,
-            export_partitions: vec![],
             export_ranks: std::collections::HashMap::new(),
             export_rows: Arc::default(),
-            path_order: Arc::default(),
+            preserved_costs: Arc::default(),
             machine_contributions: Arc::default(),
             machine_identity: None,
-            next_path: 0,
         })
     }
     pub fn insert(&mut self, path: Path) -> bool {
+        self.insert_path(path, false).is_some()
+    }
+
+    fn insert_path(&mut self, path: Path, replace_if_cheaper: bool) -> Option<Arc<[usize]>> {
         let export_partition = path.element_hash % EXPORT_PARTITIONS;
-        if !self.export_ranks.contains_key(&export_partition) {
-            self.export_ranks
-                .insert(export_partition, self.export_partitions.len());
-            self.export_partitions.push(export_partition);
-            Arc::make_mut(&mut self.export_rows).push(Vec::new());
-        }
+        let rank = *self
+            .export_ranks
+            .entry(export_partition)
+            .or_insert_with(|| {
+                let rows = Arc::make_mut(&mut self.export_rows);
+                rows.push(Vec::new());
+                rows.len() - 1
+            });
         let partition = path.element_hash as usize % self.partitions.len();
         if self.preserve_arc_paths {
-            if self.path_order.contains_key(path.arcs.as_slice()) {
-                return false;
+            if let Some(&cost) = self.preserved_costs.get(path.arcs.as_slice()) {
+                // A second paired join can improve the same physical path.
+                // Remove its old snapshots only for a strict improvement.
+                if replace_if_cheaper && path.original_cost + EPSILON < cost {
+                    self.retain(|previous| previous.arcs != path.arcs);
+                } else {
+                    return None;
+                }
             }
-            Arc::make_mut(&mut self.path_order)
-                .insert(Arc::from(path.arcs.as_slice()), self.next_path);
-            self.next_path += 1;
-            self.record_export_path(
-                export_partition,
-                Arc::from(path.arcs.as_slice()),
-                path.original_cost,
-                &[],
-            );
+            let key = Arc::<[usize]>::from(path.arcs.as_slice());
+            Arc::make_mut(&mut self.preserved_costs).insert(key.clone(), path.original_cost);
+            let export = &mut Arc::make_mut(&mut self.export_rows)[rank];
+            let at = export
+                .iter()
+                .position(|(_, cost)| *cost > path.original_cost + EPSILON)
+                .unwrap_or(export.len());
+            export.insert(at, (key.clone(), path.original_cost));
             self.partitions[partition].push(path);
             self.len += 1;
-            return true;
+            return Some(key);
         }
         let row = &mut self.partitions[partition];
         // Dominance storage can coalesce several native export partitions.
@@ -96,15 +103,26 @@ impl PathStorage {
             })
             .map(|previous| previous.arcs.as_slice())
             .collect();
-        for (arcs, cost) in &self.export_rows[self.export_ranks[&export_partition]] {
+        let mut export_at = 0;
+        for (arcs, cost) in &self.export_rows[rank] {
             if *cost > path.original_cost + EPSILON {
                 break;
             }
             self.checks += 1;
-            if equivalent.iter().any(|old| *old == arcs.as_ref()) {
-                return false;
+            if equivalent.contains(&arcs.as_ref()) {
+                return None;
             }
+            export_at += 1;
         }
+        // Any equivalent path before export_at would have rejected this
+        // candidate. Removing later equivalents leaves that position intact.
+        let key = Arc::<[usize]>::from(path.arcs.as_slice());
+        let export = &mut Arc::make_mut(&mut self.export_rows)[rank];
+        if !equivalent.is_empty() {
+            export.retain(|(arcs, _)| !equivalent.contains(&arcs.as_ref()));
+        }
+        export.insert(export_at, (key.clone(), path.original_cost));
+
         let mut at = row.len();
         for (index, previous) in row.iter().enumerate() {
             if previous.original_cost > path.original_cost + EPSILON {
@@ -113,7 +131,6 @@ impl PathStorage {
             }
         }
         let before = row.len();
-        let mut removed = Vec::new();
         let mut index = 0;
         let mut removed_before = 0;
         row.retain(|p| {
@@ -124,62 +141,20 @@ impl PathStorage {
                 if current < at {
                     removed_before += 1;
                 }
-                Arc::make_mut(&mut self.path_order).remove(p.arcs.as_slice());
                 Arc::make_mut(&mut self.machine_contributions).remove(p.arcs.as_slice());
-                removed.push((p.element_hash % EXPORT_PARTITIONS, p.arcs.clone()));
                 false
             } else {
                 true
             }
         });
         self.len -= before - row.len();
-        // Keep the physical row's insertion position after compaction. The
-        // native export position is maintained independently below.
-        Arc::make_mut(&mut self.path_order).insert(Arc::from(path.arcs.as_slice()), self.next_path);
-        self.next_path += 1;
-        let export_arcs = Arc::from(path.arcs.as_slice());
-        let export_cost = path.original_cost;
+        // Physical partitions can combine export rows, so compaction
+        // may move their insertion position.
         row.insert(at - removed_before, path);
-        self.record_export_path(export_partition, export_arcs, export_cost, &removed);
         self.len += 1;
-        true
+        Some(key)
     }
-    fn record_export_path(
-        &mut self,
-        partition: u32,
-        arcs: Arc<[usize]>,
-        cost: f64,
-        removed: &[(u32, Vec<usize>)],
-    ) {
-        let rank = self.export_ranks[&partition];
-        let rows = Arc::make_mut(&mut self.export_rows);
-        for (old_partition, old_arcs) in removed {
-            if let Some(&index) = self.export_ranks.get(old_partition) {
-                if index != rank {
-                    rows[index].retain(|(arcs, _)| old_arcs.as_slice() != arcs.as_ref());
-                }
-            }
-        }
-        let row = &mut rows[rank];
-        let at = row
-            .iter()
-            .position(|(_, previous)| *previous > cost + EPSILON)
-            .unwrap_or(row.len());
-        let removed_before = row[..at]
-            .iter()
-            .filter(|(arcs, _)| {
-                removed
-                    .iter()
-                    .any(|(_, old)| old.as_slice() == arcs.as_ref())
-            })
-            .count();
-        row.retain(|(arcs, _)| {
-            !removed
-                .iter()
-                .any(|(_, old)| old.as_slice() == arcs.as_ref())
-        });
-        row.insert(at - removed_before, (arcs, cost));
-    }
+
     /// Raw machine resource contribution retained for this path, indexed by
     /// physical arc-vector indices, when its join carried installed machine
     /// state. This is not a source-objective or feasibility certificate.
@@ -457,28 +432,13 @@ impl PathStorage {
             Box<crate::graph::coupled::CoupledLabelState>,
         )>,
     ) -> bool {
-        let key = contribution
+        let paired = contribution
             .as_ref()
-            .map(|_| Arc::<[usize]>::from(path.arcs.as_slice()));
-        // Distinct physical paths must survive arc-flow preservation, but a
-        // second paired join of the same path can have a cheaper selected
-        // value. Keep that representative and its matching join snapshots.
-        if self.preserve_arc_paths
-            && contribution
-                .as_ref()
-                .is_some_and(|(_, _, resource, _, _)| resource.is_some())
-            && self.partitions.iter().flatten().any(|previous| {
-                previous.arcs == path.arcs && path.original_cost + EPSILON < previous.original_cost
-            })
-        {
-            self.retain(|previous| previous.arcs != path.arcs);
-        }
-        if !self.insert(path) {
+            .is_some_and(|(_, _, resource, _, _)| resource.is_some());
+        let Some(key) = self.insert_path(path, paired) else {
             return false;
-        }
-        if let (Some(key), Some((identity, value, paired_resource, forward, backward))) =
-            (key, contribution)
-        {
+        };
+        if let Some((identity, value, paired_resource, forward, backward)) = contribution {
             if self.machine_contributions.is_empty() {
                 self.machine_identity = Some(identity.clone());
             }
@@ -757,12 +717,7 @@ impl PathStorage {
                     cost += presence.route_cost(&path.arcs)?;
                 }
                 if knapsack.active {
-                    let mut q = crate::graph::ResourceValues::filled(g.resources.len(), 0.);
-                    for r in 0..g.resources.len() {
-                        q[r] = g
-                            .root_resource(r, true)
-                            .ok_or_else(|| invalid("initial resource outside source windows"))?;
-                    }
+                    let mut q = g.source_resources()?;
                     for &arc in &path.arcs {
                         if expired() {
                             return Err(crate::incomplete("enumeration time limit exceeded"));
@@ -792,7 +747,7 @@ impl PathStorage {
         }
         self.len = self.partitions.iter().map(Vec::len).sum();
         if self.len != before {
-            self.retain_path_order();
+            self.retain_path_indexes();
         }
         Ok(before - self.len)
     }
@@ -803,7 +758,7 @@ impl PathStorage {
         }
         self.len = self.partitions.iter().map(Vec::len).sum();
         if self.len != before {
-            self.retain_path_order();
+            self.retain_path_indexes();
         }
     }
     pub fn routes<const D: usize>(&self, g: &Graph<D>) -> Result<Vec<Route>> {
@@ -929,14 +884,11 @@ impl PathStorage {
             g.coupled_route_cost(&path.arcs)?
                 .ok_or_else(|| invalid("enumerated route violates coupled resources"))?;
         }
-        let mut q = crate::graph::ResourceValues::filled(g.resources.len(), 0.);
-        for r in 0..g.resources.len() {
-            q[r] = g
-                .root_resource(r, true)
-                .ok_or_else(|| invalid("initial resource outside source windows"))?;
-        }
-        let mut nodes = vec![g.source as i32];
-        let mut resource_profile = vec![q[..g.resources.len()].to_vec()];
+        let mut q = g.source_resources()?;
+        let mut nodes = Vec::with_capacity(path.arcs.len() + 1);
+        nodes.push(g.source as i32);
+        let mut resource_profile = Vec::with_capacity(path.arcs.len() + 1);
+        resource_profile.push(q[..g.resources.len()].to_vec());
         for &id in &path.arcs {
             let a = &g.arcs[id];
             q = extend_resources(g, a, &q, true)
@@ -962,14 +914,16 @@ impl PathStorage {
             resource_profile,
         })
     }
-    fn retain_path_order(&mut self) {
+    fn retain_path_indexes(&mut self) {
         let live: HashSet<_> = self
             .partitions
             .iter()
             .flatten()
             .map(|path| path.arcs.as_slice())
             .collect();
-        Arc::make_mut(&mut self.path_order).retain(|arcs, _| live.contains(arcs.as_ref()));
+        if self.preserve_arc_paths {
+            Arc::make_mut(&mut self.preserved_costs).retain(|arcs, _| live.contains(arcs.as_ref()));
+        }
         for row in Arc::make_mut(&mut self.export_rows) {
             row.retain(|(arcs, _)| live.contains(arcs.as_ref()));
         }

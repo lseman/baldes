@@ -120,7 +120,7 @@ fn export_order_survives_partition_tuning_replacement_retention_and_forks() {
         assert_eq!(paths(&storage).len(), 3);
         child.inspect(&graph, 3., &[], &[]).unwrap();
         assert!(paths(&child).is_empty());
-        assert!(child.path_order.is_empty());
+        assert!(child.preserved_costs.is_empty());
     }
 }
 
@@ -182,17 +182,20 @@ fn preserved_identity_index_is_shared_until_membership_changes() {
     assert!(!child.insert(make(vec![0, 1])));
     child.inspect(&graph, f64::INFINITY, &[], &[]).unwrap();
     child.retain(|_| true);
-    assert!(Arc::ptr_eq(&child.path_order, &parent.path_order));
+    assert!(Arc::ptr_eq(&child.preserved_costs, &parent.preserved_costs));
     assert!(Arc::ptr_eq(&child.export_rows, &parent.export_rows));
     child.retain(|p| p.arcs != [0, 1]);
-    assert!(!Arc::ptr_eq(&child.path_order, &parent.path_order));
+    assert!(!Arc::ptr_eq(
+        &child.preserved_costs,
+        &parent.preserved_costs
+    ));
     assert!(!Arc::ptr_eq(&child.export_rows, &parent.export_rows));
     assert_eq!(parent.len, 2);
     assert_eq!(child.len, 1);
     let retained: &[usize] = &[2, 3];
     assert!(Arc::ptr_eq(
-        parent.path_order.get_key_value(retained).unwrap().0,
-        child.path_order.get_key_value(retained).unwrap().0
+        parent.preserved_costs.get_key_value(retained).unwrap().0,
+        child.preserved_costs.get_key_value(retained).unwrap().0
     ));
     assert!(child.insert(make(vec![0, 1])));
     assert!(!child.insert(make(vec![0, 1])));
@@ -235,4 +238,51 @@ fn custom_native_candidate_sequence_coalesces_equal_masks_when_enabled() {
         }
         assert_eq!(storage.len, if preserve { 20 } else { 10 });
     }
+}
+
+#[test]
+fn paired_duplicates_replace_only_strictly_cheaper_paths_in_the_child() {
+    use crate::graph::coupled::{CoupledResource, PairedResourceMode};
+    let mut graph = Graph::<2>::new(2, 0).unwrap();
+    graph.add_arc(0, 1, 1.).unwrap();
+    graph
+        .set_coupled_resources(&[CoupledResource::PairedFront {
+            mode: PairedResourceMode::CostUnbounded,
+        }])
+        .unwrap();
+    let kernel = graph.coupled_kernel().unwrap();
+    let identity = Arc::new(());
+    let insert = |storage: &mut PathStorage, cost, contribution| {
+        storage.insert_with_machine_contribution(
+            Path {
+                arcs: vec![0],
+                element_hash: 1,
+                visited: [0; 16],
+                original_cost: cost,
+                reduced_cost: -10.,
+            },
+            Some((
+                identity.clone(),
+                Some(contribution),
+                Some(0),
+                kernel.root(true),
+                kernel.root(false),
+            )),
+        )
+    };
+    let mut parent = PathStorage::new(4).unwrap();
+    parent.preserve_arc_paths = true;
+    assert!(insert(&mut parent, 3., 10.));
+    let mut child = parent.clone();
+    assert!(!insert(&mut child, 4., 11.));
+    assert!(!insert(&mut child, 3. - EPSILON / 2., 12.));
+    assert!(Arc::ptr_eq(&parent.preserved_costs, &child.preserved_costs));
+    assert_eq!(child.machine_contribution(&[0]), Some(10.));
+    assert!(insert(&mut child, 2., 13.));
+    assert!(!insert(&mut child, 2.5, 14.));
+    assert_eq!(child.len, 1);
+    assert_eq!(child.ordered_paths()[0].original_cost, 2.);
+    assert_eq!(child.machine_contribution(&[0]), Some(13.));
+    assert_eq!(parent.ordered_paths()[0].original_cost, 3.);
+    assert_eq!(parent.machine_contribution(&[0]), Some(10.));
 }

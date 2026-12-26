@@ -168,6 +168,16 @@ impl<const D: usize> Graph<D> {
         })
     }
 
+    pub(crate) fn source_resources(&self) -> Result<ResourceValues<D>> {
+        let mut values = ResourceValues::filled(self.resources.len(), 0.);
+        for (r, value) in values.iter_mut().enumerate().take(self.resources.len()) {
+            *value = self
+                .root_resource(r, true)
+                .ok_or_else(|| invalid("initial resource outside source windows"))?;
+        }
+        Ok(values)
+    }
+
     /// A fixed initial source value must itself be admissible. Without an
     /// explicit initial value, select the first/last point of the terminal domain.
     pub(crate) fn root_resource(&self, resource: usize, forward: bool) -> Option<f64> {
