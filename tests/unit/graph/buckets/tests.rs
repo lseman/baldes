@@ -24,7 +24,7 @@ fn bucket_component_order_matches_native_tarjan_capture() {
                 pending.extend(edges[vertex].iter().copied());
             }
         }
-        let (components, count) = super::components::component_indices(&edges, &reached, root);
+        let (components, count) = super::components::component_indices(&edges, root);
         let actual: Vec<_> = components
             .iter()
             .zip(&reached)
@@ -518,6 +518,73 @@ fn refinement_preserves_parallel_arc_order_and_local_fixings() {
             let before = format!("{direction:?}");
             grid.regenerate_jumps(&graph, forward);
             assert_eq!(before, format!("{:?}", grid.direction(forward)));
+        }
+    }
+}
+
+#[test]
+fn one_dimensional_predecessors_skip_gaps_and_reset_at_each_vertex() {
+    use super::BucketGraph;
+    let mut graph = dense_graph(1);
+    for (index, arc) in graph.edit().arcs.iter_mut().enumerate() {
+        arc.consumption[0] = 4. * (1 + index % 3) as f64;
+    }
+    let grid = BucketGraph::prepare(&graph, [1., 0.], 20, true).unwrap();
+    for direction in [&grid.forward, &grid.backward] {
+        let mut skipped_gap = false;
+        for row in &direction.buckets {
+            for (k, bucket) in row.iter().enumerate() {
+                let expected = row[..k].iter().rev().find(|b| b.reachable).map(|b| b.id);
+                skipped_gap |= bucket.reachable && expected.is_some_and(|id| id.bucket + 1 < k);
+                assert_eq!(bucket.predecessors.len(), usize::from(expected.is_some()));
+                assert_eq!(
+                    bucket.predecessors.first().map(|p| (p.bucket, p.minimum)),
+                    expected.map(|id| (id, 0))
+                );
+            }
+        }
+        assert!(skipped_gap);
+    }
+}
+
+#[test]
+fn two_dimensional_predecessors_match_exhaustive_reachable_frontiers() {
+    use super::{components::grid_predecessors, BucketId};
+    for mask in 0..512 {
+        let reached: [bool; 9] = std::array::from_fn(|i| mask & (1 << i) != 0);
+        for bucket in 0..9 {
+            let id = BucketId { vertex: 2, bucket };
+            let mut actual = Vec::new();
+            grid_predecessors(id, 3, &reached, &mut actual);
+            // Enumerate the rectangle and discard every cell dominated
+            // by another reachable cell in both coordinates.
+            let candidates: Vec<_> = (0..bucket)
+                .filter(|&i| reached[i] && i % 3 <= bucket % 3)
+                .collect();
+            let frontier: Vec<_> = candidates
+                .iter()
+                .rev()
+                .copied()
+                .filter(|&i| {
+                    !candidates
+                        .iter()
+                        .any(|&j| j != i && j / 3 >= i / 3 && j % 3 >= i % 3)
+                })
+                .collect();
+            assert_eq!(actual.len(), frontier.len(), "mask {mask}, bucket {bucket}");
+            for (k, pred) in actual.iter().enumerate() {
+                assert_eq!(
+                    pred.bucket,
+                    BucketId {
+                        vertex: 2,
+                        bucket: frontier[k]
+                    }
+                );
+                assert_eq!(
+                    pred.minimum,
+                    frontier.get(k + 1).map_or(0, |next| (next / 3 + 1) * 3)
+                );
+            }
         }
     }
 }

@@ -239,83 +239,56 @@ impl BucketGraph {
             offsets[self.order.len() - 1]
         };
         let mut reached = vec![false; ids.len()];
+        reached[root] = true;
         let mut stack = vec![root];
         while let Some(i) = stack.pop() {
-            if reached[i] {
-                continue;
-            }
-            reached[i] = true;
-            stack.extend(edges[i].iter().rev().copied());
-        }
-        for (i, id) in ids.iter().enumerate() {
-            let b = &mut self.direction_mut(forward).buckets[id.vertex][id.bucket];
-            b.reachable = reached[i];
-            b.component = None;
-            b.predecessors.clear();
-            if !reached[i] {
-                b.arcs.clear();
-            }
-        }
-        for (i, id) in ids.iter().enumerate() {
-            let v = id.vertex;
-            let idx = id.bucket;
-            let mut preds = vec![];
-            if self.dimensions == 1 {
-                if let Some(k) = (0..idx).rev().find(|&k| reached[offsets[v] + k]) {
-                    preds.push(Predecessor {
-                        bucket: BucketId {
-                            vertex: v,
-                            bucket: k,
-                        },
-                        minimum: 0,
-                    });
-                }
-            } else {
-                let stride = self.stride[v][1] as isize;
-                let mut row = idx as isize / stride;
-                let col = idx as isize % stride;
-                let mut last = -1;
-                let mut j = col - 1;
-                let mut base = stride * row;
-                loop {
-                    if last < j {
-                        let mut jj = j;
-                        while jj > last && !reached[offsets[v] + (base + jj) as usize] {
-                            jj -= 1;
-                        }
-                        if jj > last {
-                            preds.push(Predecessor {
-                                bucket: BucketId {
-                                    vertex: v,
-                                    bucket: (base + jj) as usize,
-                                },
-                                minimum: 0,
-                            });
-                            last = jj;
-                        }
-                        j = jj;
-                    }
-                    if col != j {
-                        if let Some(p) = preds.last_mut() {
-                            p.minimum = base as usize;
-                        }
-                    }
-                    row -= 1;
-                    base -= stride;
-                    if last >= col || row < 0 {
-                        break;
-                    }
-                    j = col;
+            for &target in &edges[i] {
+                if !reached[target] {
+                    reached[target] = true;
+                    stack.push(target);
                 }
             }
-            if reached[i] {
-                for p in &preds {
-                    edges[offsets[v] + p.bucket.bucket].push(i);
+        }
+        let dimensions = self.dimensions;
+        for (v, &offset) in offsets.iter().enumerate() {
+            let stride = self.stride[v][1];
+            let mut previous = None;
+            for (idx, bucket) in self.direction_mut(forward).buckets[v]
+                .iter_mut()
+                .enumerate()
+            {
+                let i = offset + idx;
+                bucket.reachable = reached[i];
+                bucket.component = None;
+                if !bucket.reachable {
+                    bucket.arcs.clear();
+                }
+                let preds = &mut bucket.predecessors;
+                preds.clear();
+                if dimensions == 1 {
+                    // Unreachable cells also need the nearest reachable predecessor
+                    // for depth calculation. Only a reachable cell advances it.
+                    if let Some(id) = previous {
+                        preds.push(Predecessor {
+                            bucket: id,
+                            minimum: 0,
+                        });
+                    }
+                    if bucket.reachable {
+                        previous = Some(bucket.id);
+                    }
+                } else {
+                    grid_predecessors(bucket.id, stride, &reached[offset..], preds);
+                }
+                if reached[i] {
+                    for p in preds {
+                        edges[offset + p.bucket.bucket].push(i);
+                    }
                 }
             }
-            self.direction_mut(forward).buckets[v][idx].predecessors = preds;
         }
-        let (component, count) = component_indices(&edges, &reached, root);
+        // Every added predecessor edge connects two already reachable cells.
+        let (component, count) = component_indices(&edges, root);
         let mut components = vec![vec![]; count];
         for (i, &id) in ids.iter().enumerate() {
             if reached[i] {
@@ -331,40 +304,66 @@ impl BucketGraph {
         if !update_depth {
             return Ok(());
         }
-        let mut depth = vec![0; self.order.len()];
-        for v in 0..depth.len() {
-            let Some(last) = self.direction(forward).buckets[v].last() else {
+        let d = self.direction_mut(forward);
+        d.depth.resize(d.buckets.len(), 0);
+        let mut work = Vec::new();
+        for (depth, row) in d.depth.iter_mut().zip(&d.buckets) {
+            let Some(last) = row.last() else {
                 continue;
             };
-            let mut work = vec![(last.id.bucket, 0usize, 0i32)];
+            work.push((last.id.bucket, 0usize, 0i32));
             while let Some((k, minimum, level)) = work.pop() {
-                depth[v] = depth[v].max(level);
-                for p in &self.direction(forward).buckets[v][k].predecessors {
+                *depth = (*depth).max(level);
+                for p in &row[k].predecessors {
                     if p.bucket.bucket >= minimum {
                         work.push((p.bucket.bucket, minimum.max(p.minimum), level + 1));
                     }
                 }
             }
         }
-        let d = self.direction_mut(forward);
-        for (v, old) in d.depth.iter().enumerate() {
-            depth[v] = depth[v].max(*old);
-        }
-        d.depth = depth;
         Ok(())
     }
 }
 
-// Iterative Tarjan preserves adjacency visitation order without a recursive stack.
-pub(super) fn component_indices(
-    edges: &[Vec<usize>],
+// Scan two-dimensional rows backwards. A predecessor rules out all
+// earlier cells at or to its left, so the next column must be larger.
+pub(super) fn grid_predecessors(
+    id: BucketId,
+    stride: usize,
     reached: &[bool],
-    root: usize,
-) -> (Vec<usize>, usize) {
+    out: &mut Vec<Predecessor>,
+) {
+    let row = id.bucket / stride;
+    let column = id.bucket % stride;
+    let mut first = 0;
+    for r in (0..=row).rev() {
+        let base = r * stride;
+        // Exclude the current cell, but allow its column on earlier rows.
+        let end = if r == row { column } else { column + 1 };
+        if let Some(c) = (first..end).rev().find(|&c| reached[base + c]) {
+            out.push(Predecessor {
+                bucket: BucketId {
+                    vertex: id.vertex,
+                    bucket: base + c,
+                },
+                minimum: 0,
+            });
+            if c == column {
+                break;
+            }
+            first = c + 1;
+        }
+        if let Some(p) = out.last_mut() {
+            p.minimum = base;
+        }
+    }
+}
+
+// Iterative Tarjan preserves adjacency visitation order without a recursive stack.
+pub(super) fn component_indices(edges: &[Vec<usize>], root: usize) -> (Vec<usize>, usize) {
     let n = edges.len();
     let mut index = vec![None; n];
     let mut low = vec![0; n];
-    let mut on = vec![false; n];
     let mut active = vec![];
     let mut component = vec![usize::MAX; n];
     let mut serial = 0;
@@ -373,24 +372,20 @@ pub(super) fn component_indices(
     low[root] = serial;
     serial += 1;
     active.push(root);
-    on[root] = true;
     let mut frames = vec![(root, 0usize)];
     while let Some((v, next)) = frames.last_mut() {
         let v = *v;
         if *next < edges[v].len() {
             let w = edges[v][*next];
             *next += 1;
-            if !reached[w] {
-                continue;
-            }
             if index[w].is_none() {
                 index[w] = Some(serial);
                 low[w] = serial;
                 serial += 1;
                 active.push(w);
-                on[w] = true;
                 frames.push((w, 0));
-            } else if on[w] {
+            } else if component[w] == usize::MAX {
+                // A discovered vertex without a component is still active.
                 low[v] = low[v].min(index[w].unwrap());
             }
         } else {
@@ -398,7 +393,6 @@ pub(super) fn component_indices(
             if low[v] == index[v].unwrap() {
                 loop {
                     let w = active.pop().unwrap();
-                    on[w] = false;
                     component[w] = count;
                     if w == v {
                         break;
