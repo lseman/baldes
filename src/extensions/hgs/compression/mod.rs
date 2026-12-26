@@ -140,7 +140,7 @@ pub(crate) fn run_seeded(
             );
         }
         if plan.chains.is_empty() {
-            let routes = expansion.fixed.clone();
+            let routes = expansion.fixed;
             let cost = super::solution::validate_plan(instance, &routes)?;
             if incumbent.as_ref().is_none_or(|(best, _)| cost < *best) {
                 incumbent = Some((cost, routes));
