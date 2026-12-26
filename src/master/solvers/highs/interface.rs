@@ -1,3 +1,4 @@
+use super::super::sparse::{entries_of, ColumnBatch};
 use super::*;
 
 impl LpMaster for HighsMaster {
@@ -81,30 +82,19 @@ impl LpMaster for HighsMaster {
         if columns.is_empty() {
             return Ok(first..first);
         }
-        let mut starts = vec![];
-        let mut indices = vec![];
-        let mut values = vec![];
-        let mut costs = Vec::with_capacity(columns.len());
-        let mut reduced = Vec::with_capacity(columns.len());
-        let mut preserve = self.solved;
-        let mut preserved = 0;
-        for &(cost, entries) in columns {
-            if !cost.is_finite() {
-                return Err(invalid("finite column cost required"));
-            }
-            let (ids, vals) = entries_of(entries, self.rhs.len())?;
-            let mut rc = cost;
-            for (&r, &a) in ids.iter().zip(&vals) {
-                rc -= self.duals.get(r as usize).copied().unwrap_or(0.) * a;
-            }
-            preserve = preserve && rc >= -self.dual_tolerance;
-            preserved += preserve as usize;
-            starts.push(indices.len() as HighsInt);
-            indices.extend(ids);
-            values.extend(vals);
-            costs.push(cost);
-            reduced.push(rc);
-        }
+        let ColumnBatch {
+            starts,
+            indices,
+            values,
+            costs,
+            reduced,
+        } = ColumnBatch::prepare(
+            columns,
+            self.rhs.len(),
+            &self.duals,
+            self.solved,
+            self.dual_tolerance,
+        )?;
         let lower = vec![0.; columns.len()];
         let upper = vec![COLUMN_UPPER; columns.len()];
         self.matrix_cache.take();
@@ -126,9 +116,9 @@ impl LpMaster for HighsMaster {
         Self::check(rc, "addCols")?;
         self.costs.extend(&costs);
         self.upper.extend(&upper);
-        self.solved = preserve;
-        self.values.resize(self.values.len() + preserved, 0.);
-        self.reduced_costs.extend(&reduced[..preserved]);
+        self.solved = reduced.len() == columns.len();
+        self.values.resize(self.values.len() + reduced.len(), 0.);
+        self.reduced_costs.extend(reduced);
         Ok(first..self.costs.len())
     }
 

@@ -155,19 +155,7 @@ fn sense_code(sense: RowSense) -> c_char {
         RowSense::GreaterEqual => b'>',
     }) as c_char
 }
-fn entries_of(entries: &[(usize, f64)], size: usize) -> Result<(Vec<i32>, Vec<f64>)> {
-    let mut merged = std::collections::BTreeMap::new();
-    for &(id, value) in entries {
-        if id >= size || !value.is_finite() {
-            return Err(invalid("sparse master entry"));
-        }
-        *merged.entry(count(id)?).or_insert(0.) += value;
-    }
-    if merged.values().any(|x: &f64| !x.is_finite()) {
-        return Err(invalid("nonfinite accumulated coefficient"));
-    }
-    Ok(merged.into_iter().filter(|&(_, v)| v != 0.).unzip())
-}
+
 fn mapping(size: usize, removed: &[usize]) -> Result<(Vec<Option<usize>>, Vec<i32>)> {
     let mut ids = removed.to_vec();
     ids.sort_unstable();

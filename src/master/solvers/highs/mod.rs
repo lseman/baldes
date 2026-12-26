@@ -266,21 +266,6 @@ fn mapping(size: usize, removed: &[usize]) -> Result<(Vec<Option<usize>>, Vec<Hi
     Ok((map, ids.into_iter().map(|i| i as HighsInt).collect()))
 }
 
-fn entries_of(entries: &[(usize, f64)], size: usize) -> Result<(Vec<HighsInt>, Vec<f64>)> {
-    let mut accumulated = std::collections::BTreeMap::new();
-    for &(id, value) in entries {
-        if id >= size || id > HighsInt::MAX as usize || !value.is_finite() {
-            return Err(invalid("sparse master entry"));
-        }
-        *accumulated.entry(id).or_insert(0.) += value;
-    }
-    Ok(accumulated
-        .into_iter()
-        .filter(|(_, v)| *v != 0.)
-        .map(|(i, v)| (i as HighsInt, v))
-        .unzip())
-}
-
 mod integer;
 pub use integer::{solve_integer, solve_integer_with_deluxing};
 
