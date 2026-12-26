@@ -126,4 +126,5 @@ Thumbs.db
 
 # Local working and experimental files
 /working/
+/notes/
 graphician.db
