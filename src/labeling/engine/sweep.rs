@@ -195,11 +195,15 @@ impl<'a, const D: usize> Sweep<'a, D> {
                 if check {
                     let bucket = &storage.buckets[id.vertex][k];
                     for (j, &other) in bucket.active.iter().enumerate() {
-                        let hot = &bucket.hot.get(j);
-                        if hot.key >= threshold {
+                        if bucket.hot.key[j] >= threshold {
                             break;
                         }
                         self.statistics.other_dominance_checks += 1;
+                        // Reject incompatible NG sets before loading the full label.
+                        if bucket.hot.ng[j] & !candidate_hot.ng != 0 {
+                            continue;
+                        }
+                        let hot = &bucket.hot.get(j);
                         let other_label = storage.labels.view(other);
                         if other_label.presence_state() == candidate_presence
                             && (!BRANCHING || other_label.branch_state() == candidate_branch)
