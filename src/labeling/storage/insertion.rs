@@ -57,34 +57,70 @@ impl<const D: usize> LabelStorage<D> {
         stats: &mut Statistics,
     ) -> bool {
         let label = input.label();
-        let b = label.bucket;
+        let bucket = label.bucket;
+        let vertex = label.vertex;
+        let Some(position) = self.insertion_position::<BRANCHING, R>(
+            g,
+            bucket,
+            vertex,
+            &candidate,
+            (
+                &label.presence_state,
+                &label.branch_state,
+                label.coupled_state.as_deref(),
+                &label.cut_words,
+            ),
+            forward,
+            test,
+            capacity,
+            hop_limit,
+            cuts,
+            stats,
+        ) else {
+            return false;
+        };
+        self.insert_at::<BRANCHING, R, L>(
+            g, input, bucket, vertex, candidate, position, forward, test, capacity, hop_limit,
+            cuts, stats,
+        )
+    }
+
+    /// Where `candidate` enters bucket `b`, or `None` when an active label
+    /// dominates it or the bucket is full. Rejection needs no label record, so
+    /// a sweep can decide before building one. `state` holds the candidate's
+    /// presence, branch and coupled states and its cut words.
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn insertion_position<const BRANCHING: bool, R: ArenaRecord<D>>(
+        &self,
+        g: &Graph<D>,
+        b: BucketId,
         // Bucket IDs use the internal ordering; continuation metadata uses
         // physical graph vertices, retained independently by the label.
-        let physical_vertex = label.vertex;
+        physical_vertex: usize,
+        candidate: &HotLabel<D>,
+        state: (
+            &crate::cuts::soft_conflicts::LabelState,
+            &crate::pricing::restrictions::BranchState,
+            Option<&crate::graph::coupled::CoupledLabelState>,
+            &[u32],
+        ),
+        forward: bool,
+        test: InsertionTest,
+        capacity: usize,
+        hop_limit: bool,
+        cuts: &[DominanceDescriptor],
+        stats: &mut Statistics,
+    ) -> Option<usize> {
         let labels = &self.labels;
-        let bucket = &mut self.buckets[b.vertex][b.bucket];
+        let bucket = &self.buckets[b.vertex][b.bucket];
         // Native single-label phases retain the cheapest prefix, regardless of
-        // resource/NG dominance, and notify the SCC scheduler on replacement.
+        // resource/NG dominance.
         if capacity == 1 {
-            if let Some(&previous) = bucket.active.first() {
-                if !(bucket.hot.key[0] - EPSILON > candidate.key) {
-                    return false;
-                }
-                if labels.view(previous).expanded() {
-                    bucket.archived.push(previous);
-                }
-            }
-            let local_id = bucket.next_id;
-            bucket.next_id += 1;
-            bucket.active.clear();
-            bucket.hot.truncate(0);
-            let id = input.retain_for::<R>(self, local_id);
-            let bucket = &mut self.buckets[b.vertex][b.bucket];
-            bucket.active.push(id);
-            bucket.hot.push(candidate);
-            stats.generated += 1;
-            return true;
+            let improves = bucket.active.is_empty() || bucket.hot.key[0] - EPSILON > candidate.key;
+            return improves.then_some(0);
         }
+        let (presence_state, branch_state, coupled_state, cut_words) = state;
         let threshold = EPSILON + candidate.key;
         let ng = matches!(test, InsertionTest::Full | InsertionTest::ResourcesAndNg);
         let mut position = 0;
@@ -110,32 +146,75 @@ impl<const D: usize> LabelStorage<D> {
             stats.dominance_checks += 1;
             let previous = bucket.active[position];
             let hot = bucket.hot.get(position);
-            if labels.presence_for::<R>(previous) == &label.presence_state
-                && (!BRANCHING || labels.branch_for::<R>(previous) == &label.branch_state)
-                && Self::protected_resources_equal(&self.protected_resources, &hot, &candidate)
+            if labels.presence_for::<R>(previous) == presence_state
+                && (!BRANCHING || labels.branch_for::<R>(previous) == branch_state)
+                && Self::protected_resources_equal(&self.protected_resources, &hot, candidate)
                 && Self::dominates_coupled_slices(
                     g,
                     &hot,
-                    &candidate,
+                    candidate,
                     forward,
                     physical_vertex,
                     test,
                     hop_limit,
                     cuts,
                     labels.view(previous).coupled_state(),
-                    label.coupled_state.as_deref(),
-                    || (labels.words_for::<R>(previous), &label.cut_words),
+                    coupled_state,
+                    || (labels.words_for::<R>(previous), cut_words),
                 )
             {
                 stats.dominated += 1;
-                return false;
+                return None;
             }
             position += 1;
         }
         if position == bucket.active.len() && capacity <= bucket.active.len() {
             stats.capped += 1;
-            return false;
+            return None;
         }
+        Some(position)
+    }
+
+    /// Insert at the `insertion_position` of an unchanged bucket and evict the
+    /// later labels this one dominates.
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn insert_at<const BRANCHING: bool, R: ArenaRecord<D>, L: LabelInput<D>>(
+        &mut self,
+        g: &Graph<D>,
+        input: L,
+        b: BucketId,
+        physical_vertex: usize,
+        candidate: HotLabel<D>,
+        position: usize,
+        forward: bool,
+        test: InsertionTest,
+        capacity: usize,
+        hop_limit: bool,
+        cuts: &[DominanceDescriptor],
+        stats: &mut Statistics,
+    ) -> bool {
+        let labels = &self.labels;
+        let bucket = &mut self.buckets[b.vertex][b.bucket];
+        // Replacing a single-label phase's label notifies the SCC scheduler.
+        if capacity == 1 {
+            if let Some(&previous) = bucket.active.first() {
+                if labels.view(previous).expanded() {
+                    bucket.archived.push(previous);
+                }
+            }
+            let local_id = bucket.next_id;
+            bucket.next_id += 1;
+            bucket.active.clear();
+            bucket.hot.truncate(0);
+            let id = input.retain_for::<R>(self, local_id);
+            let bucket = &mut self.buckets[b.vertex][b.bucket];
+            bucket.active.push(id);
+            bucket.hot.push(candidate);
+            stats.generated += 1;
+            return true;
+        }
+        let ng = matches!(test, InsertionTest::Full | InsertionTest::ResourcesAndNg);
         let local_id = bucket.next_id;
         bucket.next_id += 1;
         let inserted = input.retain_for::<R>(self, local_id);

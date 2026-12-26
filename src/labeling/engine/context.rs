@@ -28,6 +28,7 @@ impl<'a, const D: usize> Context<'a, D> {
         self.coordinates_with_coupled(g, forward, label.resources(), label.coupled_state())
     }
 
+    #[inline(always)]
     fn coordinates_with_coupled(
         &self,
         g: &Graph<D>,
@@ -502,21 +503,15 @@ impl<'a, const D: usize> Context<'a, D> {
             &mut Default::default(),
         )
     }
-    /// Hot sweeps retain one private workspace across physical extensions.
+    /// Target vertex and resources after an admissible arc.
     #[inline(always)]
-    pub(super) fn extend_record_with_workspace<
-        const BRANCHING: bool,
-        const CUTS: bool,
-        L: LabelData,
-    >(
+    fn extend_resources<L: LabelData>(
         &self,
         g: &Graph<D>,
         forward: bool,
         arc: &BucketArc,
         from: &L,
-        id: usize,
-        workspace: &mut crate::graph::coupled::CoupledWorkspace,
-    ) -> Option<(StoredLabel<D>, crate::graph::ResourceValues<D>)> {
+    ) -> Option<(usize, crate::graph::ResourceValues<D>)> {
         let physical = &g.arcs[arc.physical];
         if g.max_route_arcs().is_some() && (physical.head == g.source || physical.tail == g.sink) {
             return None;
@@ -535,6 +530,118 @@ impl<'a, const D: usize> Context<'a, D> {
         } else {
             physical.tail
         };
+        let mut q = crate::graph::ResourceValues::<D>::from_slice(from.resources());
+        if self.phase.jump_arcs {
+            if let Some(jump) = arc.jump {
+                let point = self.grid.direction(forward).corners[arc.from.vertex][jump];
+                let mut raised = q;
+                for (axis, &slot) in self.grid.resource_slots.iter().enumerate() {
+                    if g.resources[slot] == ResourceKind::Equality {
+                        continue;
+                    }
+                    raised[slot] = if forward {
+                        raised[slot].max(point[axis])
+                    } else {
+                        raised[slot].min(point[axis])
+                    };
+                }
+                q = raised;
+            }
+        }
+        let mut resources: crate::graph::ResourceValues<D> =
+            crate::labeling::ScalarResourceKernel::<D>::extend_active(g, physical, q.0, forward)?
+                .into();
+        if !forward {
+            self.grid
+                .restrict_backward_arrival(g, vertex, &mut resources)?;
+        }
+        Some((vertex, resources))
+    }
+
+    /// Whether a sweep without cuts or branching can decide insertion from
+    /// scalar values alone, before building a label record.
+    pub(super) fn scalar_extensions(&self, g: &Graph<D>) -> bool {
+        !self.has_cuts()
+            && self.branching.resources == 0
+            && !g.has_coupled_resources()
+            && self.grid.paired_vertices.is_none()
+            && !self.cuts.presence.active()
+            && self.cuts.info.vertices.is_empty()
+            && self.load_completion.is_none()
+    }
+
+    /// `extend_record` under `scalar_extensions`, without the label record.
+    #[inline(always)]
+    pub(super) fn extend_scalar<L: LabelData>(
+        &self,
+        g: &Graph<D>,
+        forward: bool,
+        arc: &BucketArc,
+        from: &L,
+    ) -> Option<ScalarExtension<D>> {
+        let physical = &g.arcs[arc.physical];
+        let (vertex, resources) = self.extend_resources(g, forward, arc, from)?;
+        let transition = if forward {
+            &self.ng.forward[arc.physical]
+        } else {
+            &self.ng.backward[arc.physical]
+        };
+        let ng = transition.extend(from.ng(), 0)?;
+        let internal = self.grid.internal[vertex];
+        let coordinate = self.grid.coordinate(resources.as_ref());
+        let bucket = match self.grid.bucket_id_checked(forward, internal, coordinate) {
+            Ok(bucket) => bucket?,
+            Err(()) => {
+                self.resource_error.store(true, Ordering::Relaxed);
+                return None;
+            }
+        };
+        let reduced_increment = self
+            .symmetric_costs
+            .get(arc.physical)
+            .copied()
+            .unwrap_or(physical.reduced_cost);
+        Some(ScalarExtension {
+            vertex,
+            bucket: BucketId {
+                vertex: internal,
+                bucket,
+            },
+            axis: coordinate[0],
+            // The added zero is the coupled cost of the general extension;
+            // keep its effect on signed zeros.
+            cost: reduced_increment + from.cost() + 0.,
+            original_cost: physical.cost + from.original_cost() + 0.,
+            resources,
+            ng,
+            hops: from.hops() + 1,
+            additional_cost: from.additional_cost(),
+            half_potential: self
+                .cuts
+                .info
+                .vertex_cut_potential
+                .get(vertex)
+                .map_or(0.0, |&p| 0.5 * p),
+        })
+    }
+
+    /// Hot sweeps retain one private workspace across physical extensions.
+    #[inline(always)]
+    pub(super) fn extend_record_with_workspace<
+        const BRANCHING: bool,
+        const CUTS: bool,
+        L: LabelData,
+    >(
+        &self,
+        g: &Graph<D>,
+        forward: bool,
+        arc: &BucketArc,
+        from: &L,
+        id: usize,
+        workspace: &mut crate::graph::coupled::CoupledWorkspace,
+    ) -> Option<(StoredLabel<D>, crate::graph::ResourceValues<D>)> {
+        let physical = &g.arcs[arc.physical];
+        let (vertex, mut resources) = self.extend_resources(g, forward, arc, from)?;
         let arc_branch_state = if BRANCHING && !self.branching.arcs.is_empty() {
             let mut state = from.branch_state().clone();
             if !self.branching.traverse_arc(&mut state, arc.physical)
@@ -549,29 +656,6 @@ impl<'a, const D: usize> Context<'a, D> {
             }
             None
         };
-        let mut q = crate::graph::ResourceValues::<D>::from_slice(from.resources());
-        if self.phase.jump_arcs {
-            if let Some(jump) = arc.jump {
-                let point = self.grid.direction(forward).corners[arc.from.vertex][jump];
-                for (axis, &slot) in self.grid.resource_slots.iter().enumerate() {
-                    if g.resources[slot] == ResourceKind::Equality {
-                        continue;
-                    }
-                    q[slot] = if forward {
-                        q[slot].max(point[axis])
-                    } else {
-                        q[slot].min(point[axis])
-                    };
-                }
-            }
-        }
-        let mut resources: crate::graph::ResourceValues<D> =
-            crate::labeling::ScalarResourceKernel::<D>::extend_active(g, physical, q.0, forward)?
-                .into();
-        if !forward {
-            self.grid
-                .restrict_backward_arrival(g, vertex, &mut resources)?;
-        }
         let (mut coupled_state, coupled_cost) = if let Some(kernel) = g.coupled_kernel() {
             let Some(state) = from.coupled_state() else {
                 self.resource_error.store(true, Ordering::Relaxed);
@@ -601,7 +685,9 @@ impl<'a, const D: usize> Context<'a, D> {
                 return None;
             };
             if let Some(&base) = self.grid.resource_slots.first() {
-                resources[base] = coordinate;
+                let mut paired = resources;
+                paired[base] = coordinate;
+                resources = paired;
             }
         }
         let transition = if forward {
@@ -733,5 +819,60 @@ impl<'a, const D: usize> Context<'a, D> {
             b.resources(),
             self.consumption_joins,
         )
+    }
+}
+
+/// An extension's scalar values, enough to test dominance. The much larger
+/// `StoredLabel` is built only for the minority of extensions that are kept.
+#[derive(Clone, Copy)]
+pub(super) struct ScalarExtension<const D: usize> {
+    pub(super) vertex: usize,
+    pub(super) bucket: BucketId,
+    /// First bucket coordinate, compared with the bidirectional midpoint.
+    pub(super) axis: f64,
+    pub(super) resources: crate::graph::ResourceValues<D>,
+    cost: f64,
+    original_cost: f64,
+    /// Before the target vertex itself enters the NG set.
+    ng: NgMask,
+    hops: usize,
+    additional_cost: f64,
+    half_potential: f64,
+}
+impl<const D: usize> ScalarExtension<D> {
+    /// The dominance fields once `vertex_bits` have entered the NG set.
+    #[inline(always)]
+    pub(super) fn hot(&self, vertex_bits: NgMask) -> HotLabel<D> {
+        HotLabel {
+            key: (self.half_potential + self.additional_cost) + (0.0 + self.cost),
+            cost: self.cost,
+            additional_cost: self.additional_cost,
+            resources: self.resources.0,
+            hops: self.hops,
+            ng: self.ng | vertex_bits,
+        }
+    }
+    #[inline(always)]
+    pub(super) fn label(&self, parent: usize, arc: usize) -> StoredLabel<D> {
+        StoredLabel {
+            id: 0,
+            local_id: 0,
+            bucket: self.bucket,
+            vertex: self.vertex,
+            cost: self.cost,
+            original_cost: self.original_cost,
+            resources: self.resources,
+            ng: self.ng,
+            branch_state: None,
+            presence_state: None,
+            coupled_state: None,
+            parent: Some(parent),
+            arc: Some(arc),
+            hops: self.hops,
+            expanded: false,
+            cut_words: [0; LIMITED_WORDS],
+            additional_cost: self.additional_cost,
+            half_potential: self.half_potential,
+        }
     }
 }

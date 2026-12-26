@@ -352,7 +352,7 @@ impl BucketGraph {
     /// A backward disposable label records the latest admissible arrival.
     /// A complete prefix must enter through one of this vertex's incoming
     /// windows, which can end earlier than its ordinary vertex upper bound.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn restrict_backward_arrival<const D: usize>(
         &self,
         g: &Graph<D>,
@@ -362,13 +362,16 @@ impl BucketGraph {
         if !self.tightened_arrival_upper || vertex == g.source {
             return Some(());
         }
+        // Runtime-indexed writes go to a copy, so callers whose windows are
+        // not tightened can keep `resources` in registers.
+        let mut restricted = *resources;
         let internal = self.internal[vertex];
         for (axis, &slot) in self.resource_slots.iter().enumerate() {
             let upper = self.upper[internal][axis];
-            if resources[slot] > upper
+            if restricted[slot] > upper
                 && g.resources[slot] == crate::graph::ResourceKind::Disposable
             {
-                resources[slot] = g.project_resource(
+                restricted[slot] = g.project_resource(
                     vertex,
                     slot,
                     g.vertices[vertex].bounds[slot],
@@ -377,12 +380,13 @@ impl BucketGraph {
                 )?;
             }
         }
+        *resources = restricted;
         Some(())
     }
     // Both take `q` element by element through selects: indexing it with a
     // runtime slot keeps the array in memory, and reloading it right after
     // its two scalar stores stalls on store forwarding in the labeling loop.
-    #[inline]
+    #[inline(always)]
     pub fn coordinate(&self, q: impl AsRef<[f64]>) -> [f64; 2] {
         let q = q.as_ref();
         let pick = |r: usize| {
@@ -403,6 +407,9 @@ impl BucketGraph {
 
     /// Coordinates shared by pricing, enumeration and completion. A paired
     /// axis is read from its actual directional state, not a dummy scalar slot.
+    /// Inlined so the labeling loop's resources never need an address: an
+    /// outlined call spills them as scalars that the next vector copy reloads.
+    #[inline(always)]
     pub(crate) fn coordinates_with_paired<const D: usize>(
         &self,
         g: &Graph<D>,

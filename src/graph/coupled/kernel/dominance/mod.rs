@@ -662,6 +662,8 @@ impl CoupledKernel {
     }
 }
 impl<const D: usize> Graph<D> {
+    /// Scalar graphs answer inline; dominance asks once per label pair.
+    #[inline(always)]
     pub(crate) fn coupled_dominance_penalty(
         &self,
         a: Option<&CoupledLabelState>,
@@ -669,8 +671,20 @@ impl<const D: usize> Graph<D> {
         forward: bool,
         vertex: usize,
     ) -> Option<f64> {
+        if self.coupled_kernel().is_none() && a.is_none() && b.is_none() {
+            return Some(0.);
+        }
+        self.coupled_state_penalty(a, b, forward, vertex)
+    }
+
+    fn coupled_state_penalty(
+        &self,
+        a: Option<&CoupledLabelState>,
+        b: Option<&CoupledLabelState>,
+        forward: bool,
+        vertex: usize,
+    ) -> Option<f64> {
         match (self.coupled_kernel(), a, b) {
-            (None, None, None) => Some(0.),
             (Some(kernel), Some(a), Some(b)) => {
                 let frozen = forward
                     && a.fronts.iter().enumerate().all(|(slot, front)| {

@@ -1,3 +1,4 @@
+use super::context::ScalarExtension;
 use super::*;
 
 /// Scratch belongs to one direction's sweep. No labels or search outcomes are
@@ -96,19 +97,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
         controls: &Controls,
     ) -> bool {
         let label = input.label();
-        let test = if self.ctx.controls.partial_dominance {
-            InsertionTest::NoDominance
-        } else {
-            match (
-                self.ctx.phase.check_ng,
-                self.ctx.controls.dominance_mode == 1,
-            ) {
-                (true, false) => InsertionTest::Full,
-                (true, true) => InsertionTest::ResourcesAndNg,
-                (false, false) => InsertionTest::ResourcesAndCost,
-                (false, true) => InsertionTest::Resources,
-            }
-        };
+        let test = self.insertion_test();
         let capacity = self.ctx.phase.labels_per_bucket as usize;
         let vertex = label.bucket.vertex;
         let before = self.statistics.dominance_checks;
@@ -135,6 +124,111 @@ impl<'a, const D: usize> Sweep<'a, D> {
         self.extension_checks[vertex] = self.extension_checks[vertex]
             .wrapping_add((self.statistics.dominance_checks - before) as i32);
         inserted
+    }
+    /// `insert` for a scalar extension: test dominance on its values, then
+    /// build the record only if it is kept.
+    #[inline(always)]
+    fn insert_scalar<R: ArenaRecord<D>>(
+        &mut self,
+        g: &Graph<D>,
+        forward: bool,
+        step: ScalarExtension<D>,
+        parent: usize,
+        arc: usize,
+        controls: &Controls,
+    ) -> bool {
+        let test = self.insertion_test();
+        let capacity = self.ctx.phase.labels_per_bucket as usize;
+        let hop_limit = controls.max_route_arcs.is_some();
+        let hot = step.hot(self.ctx.ng.vertex_bits[step.vertex]);
+        let before = self.statistics.dominance_checks;
+        let position = self.storage.insertion_position::<false, R>(
+            g,
+            step.bucket,
+            step.vertex,
+            &hot,
+            (&None, &None, None, &[]),
+            forward,
+            test,
+            capacity,
+            hop_limit,
+            &[],
+            self.statistics,
+        );
+        let inserted = match position {
+            Some(position) => {
+                self.retain_scalar::<R>(g, forward, step, hot, position, parent, arc, hop_limit)
+            }
+            None => false,
+        };
+        let checks = &mut self.extension_checks[step.bucket.vertex];
+        *checks = checks.wrapping_add((self.statistics.dominance_checks - before) as i32);
+        inserted
+    }
+    /// The accepting half of `insert_scalar`, outlined because most extensions
+    /// are rejected.
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn retain_scalar<R: ArenaRecord<D>>(
+        &mut self,
+        g: &Graph<D>,
+        forward: bool,
+        step: ScalarExtension<D>,
+        hot: HotLabel<D>,
+        position: usize,
+        parent: usize,
+        arc: usize,
+        hop_limit: bool,
+    ) -> bool {
+        let mut label = step.label(parent, arc);
+        self.ctx.vertex_step_with_branching::<false>(&mut label);
+        self.storage.insert_at::<false, R, _>(
+            g,
+            &label,
+            step.bucket,
+            step.vertex,
+            hot,
+            position,
+            forward,
+            self.insertion_test(),
+            self.ctx.phase.labels_per_bucket as usize,
+            hop_limit,
+            &[],
+            self.statistics,
+        )
+    }
+    /// Direction flag of a label's side of the bidirectional midpoint.
+    #[inline(always)]
+    fn side(&self, forward: bool, axis: f64) -> u8 {
+        let above = axis > self.ctx.grid.middle + EPSILON;
+        // An unordered coordinate is on the first side in both directions.
+        let below = axis <= self.ctx.grid.middle + EPSILON;
+        if (forward && above) || (!forward && below) {
+            2
+        } else {
+            1
+        }
+    }
+    #[inline(always)]
+    fn same_component(&self, forward: bool, a: BucketId, b: BucketId) -> bool {
+        let buckets = &self.ctx.grid.direction(forward).buckets;
+        buckets[a.vertex][a.bucket].component == buckets[b.vertex][b.bucket].component
+    }
+    #[inline(always)]
+    fn insertion_test(&self) -> InsertionTest {
+        if self.ctx.controls.partial_dominance {
+            InsertionTest::NoDominance
+        } else {
+            match (
+                self.ctx.phase.check_ng,
+                self.ctx.controls.dominance_mode == 1,
+            ) {
+                (true, false) => InsertionTest::Full,
+                (true, true) => InsertionTest::ResourcesAndNg,
+                (false, false) => InsertionTest::ResourcesAndCost,
+                (false, true) => InsertionTest::Resources,
+            }
+        }
     }
     pub(super) fn filter<const BRANCHING: bool>(
         &mut self,
@@ -281,71 +375,67 @@ impl<'a, const D: usize> Sweep<'a, D> {
         started: Instant,
     ) -> Result<()> {
         // Decide once per sweep: keep direction constant through resource
-        // propagation and bucket lookup, and let root dominance stay on the
-        // hot columns without loading branch state from full label records.
-        match (self.ctx.branching.resources != 0, forward) {
-            (false, true) => self.run_direction_with_branching::<false, true>(g, controls, started),
-            (false, false) => {
-                self.run_direction_with_branching::<false, false>(g, controls, started)
-            }
-            (true, true) => self.run_direction_with_branching::<true, true>(g, controls, started),
-            (true, false) => self.run_direction_with_branching::<true, false>(g, controls, started),
-        }
-    }
-    pub(super) fn run_direction_with_branching<const BRANCHING: bool, const FORWARD: bool>(
-        &mut self,
-        g: &Graph<D>,
-        controls: &Controls,
-        started: Instant,
-    ) -> Result<()> {
-        if self.ctx.has_cuts() {
-            self.run_cut_mode::<BRANCHING, FORWARD, true>(g, controls, started)
+        // propagation and bucket lookup.
+        if forward {
+            self.run_oriented::<true>(g, controls, started)
         } else {
-            self.run_cut_mode::<BRANCHING, FORWARD, false>(g, controls, started)
+            self.run_oriented::<false>(g, controls, started)
         }
     }
-    pub(super) fn run_cut_mode<const BRANCHING: bool, const FORWARD: bool, const CUTS: bool>(
+    /// Select the kernel for this arena's records. Every `run_records`
+    /// instantiation is tens of kilobytes and is repeated for each resource
+    /// dimension, so only name combinations a solve can produce: the record
+    /// kind already follows from the active cuts and branch resources.
+    fn run_oriented<const FORWARD: bool>(
         &mut self,
         g: &Graph<D>,
         controls: &Controls,
         started: Instant,
     ) -> Result<()> {
+        let branching = self.ctx.branching.resources != 0;
+        let cuts = self.ctx.has_cuts();
+        // Compact cut records exist only with active cuts.
+        macro_rules! cut_records {
+            ($record:ty) => {
+                if branching {
+                    self.run_records::<true, FORWARD, true, $record>(g, controls, started)
+                } else {
+                    self.run_records::<false, FORWARD, true, $record>(g, controls, started)
+                }
+            };
+        }
+        // Auxiliary state dominates these sweeps; checking absent branch
+        // resources is not worth a second copy of the kernel.
+        macro_rules! wide_records {
+            ($record:ty) => {
+                if cuts {
+                    self.run_records::<true, FORWARD, true, $record>(g, controls, started)
+                } else {
+                    self.run_records::<true, FORWARD, false, $record>(g, controls, started)
+                }
+            };
+        }
         match self.storage.labels.kind() {
-            RecordKind::Ordinary => {
-                self.run_records::<BRANCHING, FORWARD, CUTS, OrdinaryLabel<D>>(g, controls, started)
+            // Root dominance stays on the hot columns without loading branch
+            // state from full label records.
+            RecordKind::Ordinary if !branching && !cuts => {
+                self.run_records::<false, FORWARD, false, OrdinaryLabel<D>>(g, controls, started)
             }
-            RecordKind::Extended => self
-                .run_records::<BRANCHING, FORWARD, CUTS, ExtendedLabel<LIMITED_WORDS, D>>(
-                    g, controls, started,
-                ),
-            RecordKind::Branched => {
-                self.run_records::<BRANCHING, FORWARD, CUTS, BranchedLabel<D>>(g, controls, started)
+            RecordKind::Branched if !cuts => {
+                self.run_records::<true, FORWARD, false, BranchedLabel<D>>(g, controls, started)
             }
-            RecordKind::Compact2 => self
-                .run_records::<BRANCHING, FORWARD, CUTS, ExtendedLabel<2, D>>(g, controls, started),
-            RecordKind::Compact4 => self
-                .run_records::<BRANCHING, FORWARD, CUTS, ExtendedLabel<4, D>>(g, controls, started),
-            RecordKind::Compact8 => self
-                .run_records::<BRANCHING, FORWARD, CUTS, ExtendedLabel<8, D>>(g, controls, started),
-            RecordKind::Auxiliary2 => self
-                .run_records::<BRANCHING, FORWARD, CUTS, AuxiliaryLabel<2, D>>(
-                    g, controls, started,
-                ),
-            RecordKind::Auxiliary4 => self
-                .run_records::<BRANCHING, FORWARD, CUTS, AuxiliaryLabel<4, D>>(
-                    g, controls, started,
-                ),
-            RecordKind::Auxiliary8 => self
-                .run_records::<BRANCHING, FORWARD, CUTS, AuxiliaryLabel<8, D>>(
-                    g, controls, started,
-                ),
-            RecordKind::AuxiliaryFull => self
-                .run_records::<BRANCHING, FORWARD, CUTS, AuxiliaryLabel<LIMITED_WORDS, D>>(
-                    g, controls, started,
-                ),
-            RecordKind::Full => {
-                self.run_records::<BRANCHING, FORWARD, CUTS, StoredLabel<D>>(g, controls, started)
-            }
+            RecordKind::Extended if cuts => cut_records!(ExtendedLabel<LIMITED_WORDS, D>),
+            RecordKind::Compact2 if cuts => cut_records!(ExtendedLabel<2, D>),
+            RecordKind::Compact4 if cuts => cut_records!(ExtendedLabel<4, D>),
+            RecordKind::Compact8 if cuts => cut_records!(ExtendedLabel<8, D>),
+            RecordKind::Auxiliary2 => wide_records!(AuxiliaryLabel<2, D>),
+            RecordKind::Auxiliary4 => wide_records!(AuxiliaryLabel<4, D>),
+            RecordKind::Auxiliary8 => wide_records!(AuxiliaryLabel<8, D>),
+            RecordKind::AuxiliaryFull => wide_records!(AuxiliaryLabel<LIMITED_WORDS, D>),
+            RecordKind::Full => wide_records!(StoredLabel<D>),
+            _ => Err(incomplete(
+                "label records do not match the active cuts and branching",
+            )),
         }
     }
     pub(super) fn run_records<
@@ -373,6 +463,11 @@ impl<'a, const D: usize> Sweep<'a, D> {
         // scratch so successive buckets reuse their allocations. The snapshot
         // preserves the expansion order while insertions mutate storage.
         let prefilter_labels = controls.max_labels == usize::MAX;
+        let scalar = !BRANCHING
+            && !CUTS
+            && !R::OWNS_AUXILIARY
+            && self.fixing_completion.is_none()
+            && self.ctx.scalar_extensions(g);
         for component in components {
             loop {
                 let mut repeat = false;
@@ -453,17 +548,50 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                 {
                                     continue;
                                 }
-                                (
-                                    from.vertex(),
-                                    self.ctx.extend_record_with_workspace::<BRANCHING, CUTS, _>(
-                                        g,
-                                        forward,
-                                        &arc,
-                                        from,
-                                        from.ancestry_id(index),
-                                        &mut self.coupled_workspace,
-                                    ),
-                                )
+                                if scalar {
+                                    let Some(step) = self.ctx.extend_scalar(g, forward, &arc, from)
+                                    else {
+                                        continue;
+                                    };
+                                    let from_vertex = from.vertex();
+                                    let parent = from.ancestry_id(index);
+                                    let terminal =
+                                        step.vertex == if forward { g.sink } else { g.source };
+                                    // Terminal, crossing and same-bucket labels
+                                    // are kept or deferred, not inserted here.
+                                    if !terminal
+                                        && step.bucket != id
+                                        && flags & self.side(forward, step.axis) != 0
+                                    {
+                                        if self.insert_scalar::<R>(
+                                            g,
+                                            forward,
+                                            step,
+                                            parent,
+                                            arc.physical,
+                                            controls,
+                                        ) && self.same_component(forward, step.bucket, id)
+                                        {
+                                            repeat = true;
+                                        }
+                                        continue;
+                                    }
+                                    let label = step.label(parent, arc.physical);
+                                    (from_vertex, Some((label, step.resources)))
+                                } else {
+                                    (
+                                        from.vertex(),
+                                        self.ctx
+                                            .extend_record_with_workspace::<BRANCHING, CUTS, _>(
+                                                g,
+                                                forward,
+                                                &arc,
+                                                from,
+                                                from.ancestry_id(index),
+                                                &mut self.coupled_workspace,
+                                            ),
+                                    )
+                                }
                             } else {
                                 let from = self.storage.labels.wide_record(index);
                                 if !prefilter_labels
@@ -486,7 +614,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                     ),
                                 )
                             };
-                            let Some((mut label, _resources)) = extension else {
+                            let Some((mut label, mut resources)) = extension else {
                                 continue;
                             };
                             if self.ctx.load_completion.is_some_and(|bound| {
@@ -540,6 +668,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                     self.ctx.split_paired_label(g, forward, label)?.into_iter();
                                 let Some(first) = split.next() else { continue };
                                 label = first;
+                                resources = label.resources;
                                 pieces = Some(split);
                             }
                             loop {
@@ -548,17 +677,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                         self.ctx.label_coordinates(g, forward, &label).ok_or_else(
                                             || incomplete("paired label coordinate is unavailable"),
                                         )?;
-                                    let side = if forward {
-                                        if q[0] > self.ctx.grid.middle + EPSILON {
-                                            2
-                                        } else {
-                                            1
-                                        }
-                                    } else if q[0] <= self.ctx.grid.middle + EPSILON {
-                                        2
-                                    } else {
-                                        1
-                                    };
+                                    let side = self.side(forward, q[0]);
                                     if flags & side == 0 {
                                         if forward && flags & 2 == 0 {
                                             let v = label.vertex;
@@ -586,7 +705,9 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                     }
                                     self.ctx.vertex_step_with_branching::<BRANCHING>(&mut label);
                                     let hot = HotLabel {
-                                        resources: label.resources.0,
+                                        // The values just computed: reloading them
+                                        // from the new label stalls on forwarding.
+                                        resources: resources.0,
                                         ..HotLabel::of(&label)
                                     };
                                     if label.bucket == id {
@@ -604,19 +725,13 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                         )
                                     };
                                     // Only accepted labels can require another component pass.
-                                    if inserted
-                                        && self.ctx.grid.direction(forward).buckets
-                                            [destination.vertex][destination.bucket]
-                                            .component
-                                            == self.ctx.grid.direction(forward).buckets[id.vertex]
-                                                [id.bucket]
-                                                .component
-                                    {
+                                    if inserted && self.same_component(forward, destination, id) {
                                         repeat = true;
                                     }
                                 }
                                 if let Some(next) = pieces.as_mut().and_then(|p| p.next()) {
                                     label = next;
+                                    resources = label.resources;
                                 } else {
                                     break;
                                 }
@@ -662,3 +777,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
 #[cfg(test)]
 #[path = "../../../tests/unit/labeling/engine/sweep/presence_tests.rs"]
 mod presence_tests;
+
+#[cfg(test)]
+#[path = "../../../tests/unit/labeling/engine/sweep/scalar_tests.rs"]
+mod scalar_tests;
