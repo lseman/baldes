@@ -132,6 +132,19 @@ path = "tests/pricing/paired_native_capture.rs"
 name = "main_pricing"
 path = "tests/pricing/main_pricing.rs"
 
+# Each resource dimension compiles its own engine; keep these targets small.
+[[test]]
+name = "scalar_dimensions_low"
+path = "tests/pricing/scalar_dimensions/low.rs"
+
+[[test]]
+name = "scalar_dimensions_middle"
+path = "tests/pricing/scalar_dimensions/middle.rs"
+
+[[test]]
+name = "scalar_dimensions_high"
+path = "tests/pricing/scalar_dimensions/high.rs"
+
 [[test]]
 name = "fixing_enumeration"
 path = "tests/pricing/fixing_enumeration.rs"
