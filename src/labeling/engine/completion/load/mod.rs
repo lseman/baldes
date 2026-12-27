@@ -8,7 +8,7 @@ use subset::SubsetCompletion;
 const LOAD_LEVELS: usize = 256;
 
 #[derive(Clone, Debug)]
-pub(super) struct LoadCompletion {
+pub(in crate::labeling::engine) struct LoadCompletion {
     resource: usize,
     capacity: f64,
     scale: f64,
@@ -19,7 +19,7 @@ pub(super) struct LoadCompletion {
 }
 
 impl LoadCompletion {
-    pub(super) fn prepare<const D: usize>(
+    pub(in crate::labeling::engine) fn prepare<const D: usize>(
         g: &Graph<D>,
         resource: usize,
         bidirectional: bool,
@@ -152,11 +152,11 @@ impl LoadCompletion {
         Some(values)
     }
 
-    pub(super) fn subset_size(&self) -> usize {
+    pub(in crate::labeling::engine) fn subset_size(&self) -> usize {
         self.subset.as_ref().map_or(0, SubsetCompletion::size)
     }
 
-    pub(super) fn rejects<const D: usize>(
+    pub(in crate::labeling::engine) fn rejects<const D: usize>(
         &self,
         label: &StoredLabel<D>,
         forward: bool,
@@ -209,7 +209,7 @@ impl LoadCompletion {
 }
 
 impl<const D: usize> LabelingEngine<D> {
-    pub(super) fn prepare_load_completion(
+    pub(in crate::labeling::engine) fn prepare_load_completion(
         &self,
         g: &Graph<D>,
         started: Instant,

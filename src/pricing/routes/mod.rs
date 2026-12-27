@@ -1,4 +1,6 @@
 //! Replay physical routes against the current pricing relaxation.
+mod search;
+
 use super::Solver;
 use crate::graph::{lookup::ArcLookup, ng::PreparedNg};
 use crate::{invalid, Result};
@@ -127,5 +129,5 @@ impl<const D: usize> RouteRelaxation<'_, D> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/pricing/route_validation.rs"]
+#[path = "../../../tests/unit/pricing/route_validation.rs"]
 mod tests;

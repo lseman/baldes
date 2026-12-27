@@ -1,4 +1,4 @@
-//! One pricing coordinator for collections of one or more networks.
+//! Schedules enabled networks and combines their pricing feedback.
 use super::cg;
 use crate::{incomplete, invalid, pricing::Solver, Result, Route};
 use std::time::Instant;

@@ -1,5 +1,10 @@
-use super::*;
+//! Completion bounds and directional label tables for fixing and enumeration.
+mod full_labels;
+mod load;
 mod query;
+
+use super::*;
+pub(super) use load::LoadCompletion;
 
 /// Enumeration's limited-memory projection borrows expensive resource payloads.
 struct EnumerationProjection<'a, const D: usize> {
@@ -309,5 +314,5 @@ impl<const D: usize> LabelingEngine<D> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/labeling/engine/completion_tests.rs"]
+#[path = "../../../../tests/unit/labeling/engine/completion_tests.rs"]
 mod tests;

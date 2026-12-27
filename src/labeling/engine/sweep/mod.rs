@@ -1,5 +1,9 @@
-use super::extension::ScalarExtension;
+//! Directional bucket traversal, label extension and insertion.
+mod directions;
+mod extension;
+
 use super::*;
+use extension::ScalarExtension;
 
 /// Scratch belongs to one direction's sweep. No labels or search outcomes are
 /// cached across calls; only allocation capacity is reused between buckets.
@@ -773,9 +777,9 @@ impl<'a, const D: usize> Sweep<'a, D> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/labeling/engine/sweep/presence_tests.rs"]
+#[path = "../../../../tests/unit/labeling/engine/sweep/presence_tests.rs"]
 mod presence_tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/labeling/engine/sweep/scalar_tests.rs"]
+#[path = "../../../../tests/unit/labeling/engine/sweep/scalar_tests.rs"]
 mod scalar_tests;

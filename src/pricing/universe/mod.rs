@@ -1,6 +1,11 @@
 //! Elementary enumeration, inspection, and reduced-cost fixing.
+mod completion;
+mod feasibility;
+mod fixing_workflow;
+
 use super::*;
 use crate::graph::coupled::descriptor::{FrontierBudget, FrontierOutcome, FrontierUnknown};
+pub use feasibility::EnumerationFeasibilityCheck;
 
 pub(super) fn is_enumeration_interruption(message: &str) -> bool {
     matches!(

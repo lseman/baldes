@@ -90,7 +90,7 @@ impl<const D: usize> Solver<D> {
                     Ok(report)
                 }
                 Err(e)
-                    if super::universe::is_enumeration_interruption(&e.message)
+                    if super::is_enumeration_interruption(&e.message)
                         || e.message == "pricing hard time limit exceeded" =>
                 {
                     report.state = 1;

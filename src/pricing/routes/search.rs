@@ -1,5 +1,5 @@
 //! Bounded route improvement before expensive coupled exact pricing.
-use super::*;
+use crate::pricing::*;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
@@ -7,7 +7,7 @@ const REPLAYS_PER_STEP: usize = 48;
 const MAX_STEPS: usize = 64;
 
 impl<const D: usize> Solver<D> {
-    pub(super) fn search_route_columns(
+    pub(in crate::pricing) fn search_route_columns(
         &self,
         maximum: usize,
         budget: Duration,
@@ -238,5 +238,5 @@ fn neighbors(route: &[usize], width: usize, source: usize, sink: usize) -> Vec<V
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/pricing/route_search_tests.rs"]
+#[path = "../../../tests/unit/pricing/route_search_tests.rs"]
 mod tests;

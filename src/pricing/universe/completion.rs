@@ -10,7 +10,7 @@ impl<const D: usize> Solver<D> {
             Duration::MAX
         })
     }
-    pub(super) fn complete_labels_with_limit(&mut self, limit: Duration) -> Result<()> {
+    pub(in crate::pricing) fn complete_labels_with_limit(&mut self, limit: Duration) -> Result<()> {
         self.prepare_completion_engine()?;
         let engine = self.engine.as_mut().unwrap();
         let mut controls = self.controls.clone();
@@ -23,7 +23,7 @@ impl<const D: usize> Solver<D> {
         }
         result
     }
-    pub(super) fn prepare_completion_engine(&mut self) -> Result<()> {
+    pub(in crate::pricing) fn prepare_completion_engine(&mut self) -> Result<()> {
         let exact = phases::Phase {
             check_ng: true,
             jump_arcs: true,

@@ -126,25 +126,19 @@ pub struct LabelingEngine<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS 
     coupled_present: bool,
     coupled_identity: Option<std::sync::Arc<()>>,
     coupled_completion: [CoupledCompletion; 2],
-    load_completion: Option<load_completion::LoadCompletion>,
+    load_completion: Option<completion::LoadCompletion>,
     resource_error: AtomicBool,
 }
 /// Forward and backward label IDs, either of which may be absent for a terminal.
 type RoutePool = SolutionPool<(Option<usize>, Option<usize>)>;
 
 mod completion;
-mod concatenation;
 mod context;
 mod cuts;
-mod directions;
-mod extension;
 mod fixing;
-mod full_labels;
-mod join;
-mod load_completion;
+mod joining;
 mod preparation;
 mod presence;
-mod reconstruction;
 mod solve;
 mod sweep;
 

@@ -1,4 +1,4 @@
-//! Per-network pricing preparation, route collection and bound admission.
+//! Maps master duals to network costs, collects generated columns and checks bound admission.
 use super::*;
 
 mod admission;
@@ -352,23 +352,23 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/native_contribution_tests.rs"]
+#[path = "../../../../tests/unit/master/model/native_contribution_tests.rs"]
 mod native_contribution_tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/box_pricing_tests.rs"]
+#[path = "../../../../tests/unit/master/model/box_pricing_tests.rs"]
 mod box_pricing_tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/early_witness_tests.rs"]
+#[path = "../../../../tests/unit/master/model/early_witness_tests.rs"]
 mod early_witness_tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/grouped_box_tests.rs"]
+#[path = "../../../../tests/unit/master/model/grouped_box_tests.rs"]
 mod grouped_box_tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/coupled_admission_tests.rs"]
+#[path = "../../../../tests/unit/master/model/coupled_admission_tests.rs"]
 mod coupled_admission_tests;
 
 /// Prepare the shared oracle at the exact dual point used by fixing.

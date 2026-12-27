@@ -3,7 +3,7 @@ use super::*;
 
 impl<const D: usize> Context<'_, D> {
     #[inline(always)]
-    pub(super) fn extend(
+    pub(in crate::labeling::engine) fn extend(
         &self,
         g: &Graph<D>,
         forward: bool,
@@ -17,7 +17,7 @@ impl<const D: usize> Context<'_, D> {
     /// them back from the new label (two 8-byte stores, one 16-byte load)
     /// stalls on store forwarding.
     #[inline(always)]
-    pub(super) fn extend_resources_kept<const BRANCHING: bool>(
+    pub(in crate::labeling::engine) fn extend_resources_kept<const BRANCHING: bool>(
         &self,
         g: &Graph<D>,
         forward: bool,
@@ -61,7 +61,7 @@ impl<const D: usize> Context<'_, D> {
         }
     }
     #[inline(always)]
-    pub(super) fn extend_record<const BRANCHING: bool, L: LabelData>(
+    pub(in crate::labeling::engine) fn extend_record<const BRANCHING: bool, L: LabelData>(
         &self,
         g: &Graph<D>,
         forward: bool,
@@ -76,7 +76,11 @@ impl<const D: usize> Context<'_, D> {
         }
     }
     #[inline(always)]
-    pub(super) fn extend_record_with_cuts<const BRANCHING: bool, const CUTS: bool, L: LabelData>(
+    pub(in crate::labeling::engine) fn extend_record_with_cuts<
+        const BRANCHING: bool,
+        const CUTS: bool,
+        L: LabelData,
+    >(
         &self,
         g: &Graph<D>,
         forward: bool,

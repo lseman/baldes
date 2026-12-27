@@ -38,18 +38,27 @@ call from graph validation through search and route collection. The files in
 | Task | Where to look |
 | --- | --- |
 | Reset label storage, counters and resource modes | `preparation.rs` |
-| Schedule directions and replay terminal candidates in order | `directions.rs` |
-| Traverse buckets and filter labels | `sweep.rs` |
-| Extend a label along an arc | `extension.rs` |
-| Find candidate pairs and update the route cutoff | `concatenation.rs` |
-| Check one pair or terminal and compute its reduced cost | `join.rs` |
-| Trace routes and apply output filtering | `reconstruction.rs` |
-| Rebuild or resume full label tables for fixing | `full_labels.rs` |
+| Schedule directions and replay terminal candidates in order | `sweep/directions.rs` |
+| Traverse buckets and filter labels | `sweep/mod.rs` |
+| Extend a label along an arc | `sweep/extension.rs` |
+| Find candidate pairs and update the route cutoff | `joining/concatenation.rs` |
+| Check one pair or terminal and compute its reduced cost | `joining/mod.rs` |
+| Trace routes and apply output filtering | `joining/reconstruction.rs` |
+| Rebuild or resume full label tables for fixing | `completion/full_labels.rs` |
 
 Two ordering rules matter when changing this code. Only a new pricing call
 applies a pending midpoint move. A full-label pass for fixing leaves that move
 pending. During concatenation, an accepted route can tighten the cutoff for
 the next candidate, even within a [SIMD batch](simd.md).
+
+## Pricing
+
+The [master coordinator](../../src/master/pricing/) selects which networks
+to visit and combines their feedback. For each visit, the
+[model adapter](../../src/master/model/pricing/) translates master duals into
+network costs. The [network solver](../../src/pricing/) searches for routes
+and maintains the elementary route universe. The adapter collects the returned
+routes as columns and checks whether the bound can be used.
 
 ## Master solving and enumeration
 

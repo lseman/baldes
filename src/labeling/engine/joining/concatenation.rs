@@ -3,7 +3,7 @@
 use super::*;
 
 impl<const D: usize> LabelingEngine<D> {
-    pub(super) fn concatenate_crossings(
+    pub(in crate::labeling::engine) fn concatenate_crossings(
         &self,
         g: &Graph<D>,
         controls: &Controls,
@@ -182,5 +182,5 @@ impl JoinFilter {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/labeling/engine/join_filter_tests.rs"]
+#[path = "../../../../tests/unit/labeling/engine/join_filter_tests.rs"]
 mod join_filter_tests;

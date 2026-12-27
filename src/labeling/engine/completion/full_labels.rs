@@ -10,7 +10,7 @@ impl<const D: usize> LabelingEngine<D> {
         self.prepare_full_labels_with_completion(g, controls, None)
     }
 
-    pub(super) fn prepare_full_labels_with_completion(
+    pub(in crate::labeling::engine) fn prepare_full_labels_with_completion(
         &mut self,
         g: &Graph<D>,
         controls: &Controls,
@@ -89,7 +89,7 @@ impl<const D: usize> LabelingEngine<D> {
         self.phase = phase;
         result
     }
-    pub(super) fn update_unreachable(&mut self, forward: bool) {
+    pub(in crate::labeling::engine) fn update_unreachable(&mut self, forward: bool) {
         for v in 0..self.grid.order.len() {
             for k in 0..self.grid.direction(forward).buckets[v].len() {
                 let b = &self.grid.direction(forward).buckets[v][k];
@@ -116,7 +116,7 @@ impl<const D: usize> LabelingEngine<D> {
         self.continue_after_halfway_with_completion(g, controls, None)
     }
 
-    pub(super) fn continue_after_halfway_with_completion(
+    pub(in crate::labeling::engine) fn continue_after_halfway_with_completion(
         &mut self,
         g: &Graph<D>,
         controls: &Controls,

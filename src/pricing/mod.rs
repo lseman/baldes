@@ -1,35 +1,35 @@
-//! Stateful pricing, cut preparation, and retained elementary route universe.
-mod completion;
+//! Prices routes for one network and retains its elementary route universe.
+
 mod configuration;
 mod construction;
+pub mod controller;
 mod cuts;
-mod feasibility;
-mod fixing_workflow;
+pub mod fixing;
 mod lifecycle;
+pub mod phases;
 mod presence;
 mod relaxation;
 pub mod restrictions;
-mod route_search;
-mod route_validation;
-pub use route_validation::RouteRelaxation;
+mod routes;
 mod solve;
 mod universe;
 mod variable_costs;
-/// Compatibility alias; new callers should use `pricing::restrictions`.
-#[doc(hidden)]
-pub use restrictions as branching;
-pub mod controller;
-pub mod fixing;
-pub mod phases;
+
 use crate::core::options::Options;
 use crate::cuts::state::{self, FullInput, FullKPathInput, LimitedInput, LimitedKPathInput};
 use crate::cuts::CutRegistry;
 use crate::enumeration::{self, Enumeration};
 use crate::labeling::engine::{EngineControls, LabelingEngine};
 use crate::{incomplete, invalid, Controls, Graph, PricingResult, Result};
-pub use feasibility::EnumerationFeasibilityCheck;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// Compatibility alias; new callers should use `pricing::restrictions`.
+#[doc(hidden)]
+pub use restrictions as branching;
+pub use routes::RouteRelaxation;
+pub use universe::EnumerationFeasibilityCheck;
+
 #[derive(Debug)]
 struct RawPricing<const D: usize> {
     solver: Box<Solver<D>>,

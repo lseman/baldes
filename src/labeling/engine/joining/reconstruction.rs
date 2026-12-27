@@ -2,7 +2,7 @@ use super::*;
 
 impl<const D: usize> LabelingEngine<D> {
     /// Keep the best reconstructible cost even when output filtering drops the route.
-    pub(super) fn collect_routes(
+    pub(in crate::labeling::engine) fn collect_routes(
         &self,
         g: &Graph<D>,
         controls: &Controls,
@@ -68,7 +68,7 @@ impl<const D: usize> LabelingEngine<D> {
     }
 
     /// recordSolution; `None` when a predecessor is missing.
-    pub(super) fn reconstruct(
+    pub(in crate::labeling::engine) fn reconstruct(
         &self,
         g: &Graph<D>,
         pair: (Option<usize>, Option<usize>),

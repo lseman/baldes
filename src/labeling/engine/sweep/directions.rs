@@ -1,4 +1,4 @@
-use super::sweep::Sweep;
+//! Coordinate directional sweeps and merge their terminal candidates.
 use super::*;
 
 // Expand at the borrow site so the sweep can mutably borrow storage and
@@ -69,15 +69,18 @@ fn join_sweeps<A: Send, B: Send>(
 }
 
 impl<const D: usize> LabelingEngine<D> {
-    pub(super) fn ctx(&self) -> Context<'_, D> {
+    pub(in crate::labeling::engine) fn ctx(&self) -> Context<'_, D> {
         sweep_context!(self)
     }
 
-    pub(super) fn vertex_step(&self, label: &mut StoredLabel<D>) {
+    pub(in crate::labeling::engine) fn vertex_step(&self, label: &mut StoredLabel<D>) {
         self.ctx().vertex_step(label)
     }
 
-    pub(super) fn root_cut_state(&self, vertex: usize) -> ([u32; LIMITED_WORDS], f64) {
+    pub(in crate::labeling::engine) fn root_cut_state(
+        &self,
+        vertex: usize,
+    ) -> ([u32; LIMITED_WORDS], f64) {
         self.ctx().root_cut_state(vertex)
     }
 
@@ -93,7 +96,7 @@ impl<const D: usize> LabelingEngine<D> {
 
     /// A sweep of one direction on this engine's own counters; `other` holds
     /// the opposite direction's label count for the combined label limit.
-    pub(super) fn sweep<'a>(
+    pub(in crate::labeling::engine) fn sweep<'a>(
         &'a mut self,
         forward: bool,
         terminals: &'a mut Vec<(usize, f64, usize)>,
@@ -124,13 +127,11 @@ impl<const D: usize> LabelingEngine<D> {
         Sweep {
             ctx,
             storage,
-            fixing_completion: completion.map(|(threshold, scan, complete)| {
-                sweep::FixingCompletion {
-                    opposite: other,
-                    threshold,
-                    scan,
-                    complete,
-                }
+            fixing_completion: completion.map(|(threshold, scan, complete)| FixingCompletion {
+                opposite: other,
+                threshold,
+                scan,
+                complete,
             }),
             statistics: &mut self.statistics,
             extension_checks: &mut self.extension_checks,
@@ -144,7 +145,7 @@ impl<const D: usize> LabelingEngine<D> {
         }
     }
 
-    pub(super) fn insert(
+    pub(in crate::labeling::engine) fn insert(
         &mut self,
         g: &Graph<D>,
         forward: bool,
@@ -158,7 +159,7 @@ impl<const D: usize> LabelingEngine<D> {
             .insert::<true, StoredLabel<D>, _>(g, forward, label, hot, controls)
     }
 
-    pub(super) fn run_direction(
+    pub(in crate::labeling::engine) fn run_direction(
         &mut self,
         g: &Graph<D>,
         forward: bool,
@@ -169,7 +170,7 @@ impl<const D: usize> LabelingEngine<D> {
         self.run_direction_with_completion(g, forward, controls, started, pool, None)
     }
 
-    pub(super) fn run_direction_with_completion(
+    pub(in crate::labeling::engine) fn run_direction_with_completion(
         &mut self,
         g: &Graph<D>,
         forward: bool,
@@ -207,7 +208,7 @@ impl<const D: usize> LabelingEngine<D> {
     /// the pool receives the forward candidates, then the backward ones, as
     /// in sequential order. Only the combined label limit can trip at a
     /// different point; it ends pricing either way. Returns the sweep times.
-    pub(super) fn run_both_directions(
+    pub(in crate::labeling::engine) fn run_both_directions(
         &mut self,
         g: &Graph<D>,
         controls: &Controls,

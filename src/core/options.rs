@@ -39,7 +39,7 @@ pub const OPTION_TABLE: &[OptionInfo] = &[
         name: "BALDESredCostFixingTimeThreshold",
         kind: OptionKind::Double,
         default: 100.0,
-        support: OptionSupport::Implemented("src/pricing/fixing_workflow.rs; src/master/root/controller/enumeration.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/fixing_workflow.rs; src/master/model/fixing.rs"),
     },
     OptionInfo {
         name: "BALDESnumberOfBucketsPerVertex",
@@ -69,13 +69,13 @@ pub const OPTION_TABLE: &[OptionInfo] = &[
         name: "BALDESuseComplBoundsInRedCostFixing",
         kind: OptionKind::Int,
         default: 2.0,
-        support: OptionSupport::Implemented("src/pricing/completion.rs; src/labeling/engine/completion.rs; src/labeling/engine/fixing.rs; 0 disables, 2 scans compatible labels, other integers check bucket bounds"),
+        support: OptionSupport::Implemented("src/pricing/universe/completion.rs; src/labeling/engine/completion/mod.rs; src/labeling/engine/fixing.rs; 0 disables, 2 scans compatible labels, other integers check bucket bounds"),
     },
     OptionInfo {
         name: "BALDESapplyReducedCostFixing",
         kind: OptionKind::Int,
         default: 1.0,
-        support: OptionSupport::Implemented("src/pricing/fixing_workflow.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/fixing_workflow.rs"),
     },
     OptionInfo {
         name: "BALDESmaxNumOfColsPerIteration",
@@ -93,19 +93,19 @@ pub const OPTION_TABLE: &[OptionInfo] = &[
         name: "BALDESmaxNumOfLabelsInEnumeration",
         kind: OptionKind::Int,
         default: 1000000.0,
-        support: OptionSupport::Implemented("src/pricing/fixing_workflow.rs; src/pricing/universe.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/fixing_workflow.rs; src/pricing/universe/mod.rs"),
     },
     OptionInfo {
         name: "BALDESmaxNumOfEnumeratedSolutions",
         kind: OptionKind::Int,
         default: 1000000.0,
-        support: OptionSupport::Implemented("src/pricing/fixing_workflow.rs; src/pricing/universe.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/fixing_workflow.rs; src/pricing/universe/mod.rs"),
     },
     OptionInfo {
         name: "BALDESstopRatioForConcatenationInEnum",
         kind: OptionKind::Double,
         default: 30.0,
-        support: OptionSupport::Implemented("src/pricing/fixing_workflow.rs; src/enumeration/engine/directional.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/fixing_workflow.rs; src/enumeration/engine/directional.rs"),
     },
     #[cfg(all(feature = "clp", feature = "highs"))]
     OptionInfo {
@@ -167,13 +167,13 @@ pub const OPTION_TABLE: &[OptionInfo] = &[
         name: "BALDESredCostFixingFalseGap",
         kind: OptionKind::Double,
         default: 0.0,
-        support: OptionSupport::Implemented("src/pricing/fixing_workflow.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/fixing_workflow.rs"),
     },
     OptionInfo {
         name: "BALDESmaxNumOfLabelsInHeurEnumeration",
         kind: OptionKind::Int,
         default: 0.0,
-        support: OptionSupport::Implemented("src/pricing/fixing_workflow.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/fixing_workflow.rs"),
     },
     OptionInfo {
         name: "BALDEScheckDominInOtherBuckets",
@@ -311,19 +311,19 @@ pub const OPTION_TABLE: &[OptionInfo] = &[
         name: "BALDESuseExactComplBoundsInEnumeration",
         kind: OptionKind::Bool,
         default: 1.0,
-        support: OptionSupport::Implemented("src/pricing/universe.rs"),
+        support: OptionSupport::Implemented("src/pricing/universe/mod.rs"),
     },
     OptionInfo {
         name: "BALDESloadCompletionResource", kind: OptionKind::Int, default: -1.,
-        support: OptionSupport::Implemented("src/labeling/engine/load_completion.rs"),
+        support: OptionSupport::Implemented("src/labeling/engine/completion/load/mod.rs"),
     },
     OptionInfo {
         name: "BALDESloadCompletionThreshold", kind: OptionKind::Double, default: 0.,
-        support: OptionSupport::Implemented("src/labeling/engine/load_completion.rs"),
+        support: OptionSupport::Implemented("src/labeling/engine/completion/load/mod.rs"),
     },
     OptionInfo {
         name: "BALDESloadCompletionSubsetSize", kind: OptionKind::Int, default: 0.,
-        support: OptionSupport::Implemented("src/labeling/engine/load_completion.rs"),
+        support: OptionSupport::Implemented("src/labeling/engine/completion/load/mod.rs"),
     },
 ];
 

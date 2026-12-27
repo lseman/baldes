@@ -1,4 +1,7 @@
 //! Feasibility and reduced cost for one label pair or terminal.
+mod concatenation;
+mod reconstruction;
+
 use super::*;
 
 impl<const D: usize> Context<'_, D> {

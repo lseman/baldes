@@ -47,16 +47,16 @@ reconfigure its existing separator.
 | --- | --- | --- | --- |
 | `BALDESstopCutGenTimeThresholdInPricing` | Double | `10.0` | [src/pricing/controller.rs](../../src/pricing/controller.rs) |
 | `BALDEShardTimeThresholdInPricing` | Double | `20.0` | [src/pricing/mod.rs](../../src/pricing/mod.rs); [src/pricing/solve.rs](../../src/pricing/solve.rs); [src/master/tree/mod.rs](../../src/master/tree/mod.rs) |
-| `BALDESredCostFixingTimeThreshold` | Double | `100.0` | [src/pricing/fixing_workflow.rs](../../src/pricing/fixing_workflow.rs); [src/master/model/fixing.rs](../../src/master/model/fixing.rs) |
+| `BALDESredCostFixingTimeThreshold` | Double | `100.0` | [src/pricing/universe/fixing_workflow.rs](../../src/pricing/universe/fixing_workflow.rs); [src/master/model/fixing.rs](../../src/master/model/fixing.rs) |
 | `BALDESnumberOfBucketsPerVertex` | Int | `25.0` | [src/pricing/mod.rs](../../src/pricing/mod.rs) |
 | `BALDESdynamicBucketSteps` | Int | `1.0` | [src/pricing/controller.rs](../../src/pricing/controller.rs); [src/pricing/solve.rs](../../src/pricing/solve.rs) |
 | `BALDESuseRoundedHeuristicPricing` | Bool | `0.0` | [src/pricing/variable_costs.rs](../../src/pricing/variable_costs.rs); opt in to rounded-cost heuristic candidates; exact pricing uses raw costs |
 | `BALDESuseBidirectionalSearch` | Int | `2.0` | [src/pricing/mod.rs](../../src/pricing/mod.rs) |
-| `BALDESapplyReducedCostFixing` | Int | `1.0` | [src/pricing/fixing_workflow.rs](../../src/pricing/fixing_workflow.rs) |
+| `BALDESapplyReducedCostFixing` | Int | `1.0` | [src/pricing/universe/fixing_workflow.rs](../../src/pricing/universe/fixing_workflow.rs) |
 | `BALDESmaxNumOfColsPerIteration` | Int | `30.0` | [src/pricing/mod.rs](../../src/pricing/mod.rs); [src/pricing/solve.rs](../../src/pricing/solve.rs) |
 | `BALDESmaxNumOfColsPerExactIteration` | Int | `150.0` | [src/pricing/mod.rs](../../src/pricing/mod.rs) |
-| `BALDESmaxNumOfLabelsInEnumeration` | Int | `1000000.0` | [src/pricing/fixing_workflow.rs](../../src/pricing/fixing_workflow.rs); [src/pricing/universe.rs](../../src/pricing/universe.rs) |
-| `BALDESmaxNumOfEnumeratedSolutions` | Int | `1000000.0` | [src/pricing/fixing_workflow.rs](../../src/pricing/fixing_workflow.rs); [src/pricing/universe.rs](../../src/pricing/universe.rs) |
+| `BALDESmaxNumOfLabelsInEnumeration` | Int | `1000000.0` | [src/pricing/universe/fixing_workflow.rs](../../src/pricing/universe/fixing_workflow.rs); [src/pricing/universe/mod.rs](../../src/pricing/universe/mod.rs) |
+| `BALDESmaxNumOfEnumeratedSolutions` | Int | `1000000.0` | [src/pricing/universe/fixing_workflow.rs](../../src/pricing/universe/fixing_workflow.rs); [src/pricing/universe/mod.rs](../../src/pricing/universe/mod.rs) |
 | `BALDESinitNGneighbourhoodSize` | Int | `8.0` | [src/graph/ng.rs](../../src/graph/ng.rs) |
 | `BALDESmaxNGneighbourhoodSize` | Int | `0.0` | [src/master/model/separation/mod.rs](../../src/master/model/separation/mod.rs) |
 | `BALDESrankOneCutsMaxNumRows` | Int | `5.0` | [src/cuts/registry/rank_one.rs](../../src/cuts/registry/rank_one.rs) |
@@ -64,8 +64,8 @@ reconfigure its existing separator.
 | `BALDESrankOneCutsMaxPerVertex` | Int | `0.0` | Experimental support/memory overlap budget; zero disables. |
 | `BALDESrankOneCutsMemoryType` | Int | `2.0` | [src/cuts/registry/rank_one.rs](../../src/cuts/registry/rank_one.rs) |
 | `BALDESrankOneCutsLSnumIterations` | Int | `1000.0` | [src/cuts/registry/rank_one.rs](../../src/cuts/registry/rank_one.rs) |
-| `BALDESredCostFixingFalseGap` | Double | `0.0` | [src/pricing/fixing_workflow.rs](../../src/pricing/fixing_workflow.rs) |
-| `BALDESmaxNumOfLabelsInHeurEnumeration` | Int | `0.0` | [src/pricing/fixing_workflow.rs](../../src/pricing/fixing_workflow.rs) |
+| `BALDESredCostFixingFalseGap` | Double | `0.0` | [src/pricing/universe/fixing_workflow.rs](../../src/pricing/universe/fixing_workflow.rs) |
+| `BALDESmaxNumOfLabelsInHeurEnumeration` | Int | `0.0` | [src/pricing/universe/fixing_workflow.rs](../../src/pricing/universe/fixing_workflow.rs) |
 | `BALDEScheckDominInOtherBuckets` | Bool | `1.0` | [src/pricing/mod.rs](../../src/pricing/mod.rs) |
 | `BALDESheurLabelingStrategy` | Int | `0.0` | [src/pricing/mod.rs](../../src/pricing/mod.rs) |
 | `BALDESlabelDominanceStrategy` | Int | `0.0` | [src/pricing/configuration.rs](../../src/pricing/configuration.rs); 1 (partial dominance) is rejected, other integers use ordinary dominance |
@@ -87,7 +87,7 @@ reconfigure its existing separator.
 | `BALDESrankOneCutsMaxNumTriplets` | Int | `10000.0` | [src/cuts/registry/rank_one.rs](../../src/cuts/registry/rank_one.rs) |
 | `BALDESrankOneCutsTypeToSeparate` | Int | `0.0` | [src/cuts/registry/rank_one.rs](../../src/cuts/registry/rank_one.rs) |
 | `BALDESuseCovSetsForSepOneRowPackingCuts` | Bool | `0.0` | [src/cuts/registry/rank_one.rs](../../src/cuts/registry/rank_one.rs) |
-| `BALDESuseExactComplBoundsInEnumeration` | Bool | `1.0` | [src/pricing/universe.rs](../../src/pricing/universe.rs) |
+| `BALDESuseExactComplBoundsInEnumeration` | Bool | `1.0` | [src/pricing/universe/mod.rs](../../src/pricing/universe/mod.rs) |
 
 `BALDEShardTimeThresholdInPricing` is measured in seconds. Pricing uses fifty
 times this threshold before a rollback point is saved and the threshold itself
