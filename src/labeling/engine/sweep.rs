@@ -142,7 +142,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
         let hop_limit = controls.max_route_arcs.is_some();
         let hot = step.hot(self.ctx.ng.vertex_bits[step.vertex]);
         let before = self.statistics.dominance_checks;
-        let position = self.storage.insertion_position::<false, R>(
+        let position = self.storage.insertion_position::<false, true, R>(
             g,
             step.bucket,
             step.vertex,

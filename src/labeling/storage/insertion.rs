@@ -59,7 +59,7 @@ impl<const D: usize> LabelStorage<D> {
         let label = input.label();
         let bucket = label.bucket;
         let vertex = label.vertex;
-        let Some(position) = self.insertion_position::<BRANCHING, R>(
+        let Some(position) = self.insertion_position::<BRANCHING, false, R>(
             g,
             bucket,
             vertex,
@@ -89,9 +89,15 @@ impl<const D: usize> LabelStorage<D> {
     /// dominates it or the bucket is full. Rejection needs no label record, so
     /// a sweep can decide before building one. `state` holds the candidate's
     /// presence, branch and coupled states and its cut words.
+    /// Only the ordinary sweep without cuts, presence, branching or coupled
+    /// resources can set `SCALAR`. Other callers must check the arena state.
     #[inline(always)]
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn insertion_position<const BRANCHING: bool, R: ArenaRecord<D>>(
+    pub(crate) fn insertion_position<
+        const BRANCHING: bool,
+        const SCALAR: bool,
+        R: ArenaRecord<D>,
+    >(
         &self,
         g: &Graph<D>,
         b: BucketId,
@@ -122,13 +128,14 @@ impl<const D: usize> LabelStorage<D> {
         }
         let (presence_state, branch_state, coupled_state, cut_words) = state;
         let threshold = EPSILON + candidate.key;
+        let dimensions = Self::scan_dimensions(g);
         let ng = matches!(test, InsertionTest::Full | InsertionTest::ResourcesAndNg);
         let mut position = 0;
         loop {
             // Labels skipped here fail dominance's resource or NG test, but
             // still count as checked.
             let next = Self::next_candidate::<true>(
-                g,
+                dimensions,
                 &bucket.hot,
                 position,
                 threshold,
@@ -144,25 +151,39 @@ impl<const D: usize> LabelStorage<D> {
                 break;
             }
             stats.dominance_checks += 1;
-            let previous = bucket.active[position];
-            let hot = bucket.hot.get(position);
-            if labels.presence_for::<R>(previous) == presence_state
-                && (!BRANCHING || labels.branch_for::<R>(previous) == branch_state)
-                && Self::protected_resources_equal(&self.protected_resources, &hot, candidate)
-                && Self::dominates_coupled_slices(
-                    g,
-                    &hot,
-                    candidate,
-                    forward,
-                    physical_vertex,
-                    test,
-                    hop_limit,
-                    cuts,
-                    labels.view(previous).coupled_state(),
-                    coupled_state,
-                    || (labels.words_for::<R>(previous), cut_words),
-                )
-            {
+            // A prefix hit below the key cutoff already passed the resource
+            // and (when requested) NG tests. Keep the remaining checks in
+            // the hot columns and avoid materializing a label or arena view.
+            let dominated = if SCALAR && dimensions != 0 && self.protected_resources.is_empty() {
+                (!hop_limit || bucket.hot.hops[position] <= candidate.hops)
+                    && test.costs_dominate(
+                        || bucket.hot.cost[position],
+                        || bucket.hot.additional_cost[position],
+                        candidate,
+                        &[],
+                        || (&[], &[]),
+                    )
+            } else {
+                let previous = bucket.active[position];
+                let hot = bucket.hot.get(position);
+                labels.presence_for::<R>(previous) == presence_state
+                    && (!BRANCHING || labels.branch_for::<R>(previous) == branch_state)
+                    && Self::protected_resources_equal(&self.protected_resources, &hot, candidate)
+                    && Self::dominates_coupled_slices(
+                        g,
+                        &hot,
+                        candidate,
+                        forward,
+                        physical_vertex,
+                        test,
+                        hop_limit,
+                        cuts,
+                        labels.view(previous).coupled_state(),
+                        coupled_state,
+                        || (labels.words_for::<R>(previous), cut_words),
+                    )
+            };
+            if dominated {
                 stats.dominated += 1;
                 return None;
             }
@@ -214,6 +235,7 @@ impl<const D: usize> LabelStorage<D> {
             stats.generated += 1;
             return true;
         }
+        let dimensions = Self::scan_dimensions(g);
         let ng = matches!(test, InsertionTest::Full | InsertionTest::ResourcesAndNg);
         let local_id = bucket.next_id;
         bucket.next_id += 1;
@@ -232,7 +254,7 @@ impl<const D: usize> LabelStorage<D> {
         let mut read = position + 1;
         loop {
             let next = Self::next_candidate::<false>(
-                g,
+                dimensions,
                 &bucket.hot,
                 read,
                 0.,

@@ -7,6 +7,39 @@ fn cut_words_equal(a: &[u32], b: &[u32]) -> bool {
         && b[shared..].iter().all(|&word| word == 0)
 }
 
+impl InsertionTest {
+    /// Read only the columns required by the current dominance mode.
+    #[inline(always)]
+    pub(super) fn costs_dominate<'w, const D: usize>(
+        self,
+        cost: impl FnOnce() -> f64,
+        additional_cost: impl FnOnce() -> f64,
+        candidate: &HotLabel<D>,
+        cuts: &[DominanceDescriptor],
+        words: impl FnOnce() -> (&'w [u32], &'w [u32]),
+    ) -> bool {
+        match self {
+            Self::NoDominance => false,
+            // Full dominance: the additional cost joins the gap, then
+            // the vertex's packed cut fields.
+            Self::Full => {
+                let mut gap =
+                    (cost() - candidate.cost) + (additional_cost() - candidate.additional_cost);
+                if gap >= EPSILON {
+                    return false;
+                }
+                if cuts.is_empty() {
+                    return true;
+                }
+                let (wa, wb) = words();
+                packed_dominate(cuts, wa, wb, &mut gap)
+            }
+            Self::ResourcesAndCost => cost() - candidate.cost < EPSILON,
+            Self::Resources | Self::ResourcesAndNg => true,
+        }
+    }
+}
+
 impl<const D: usize> LabelStorage<D> {
     pub(crate) fn protected_resources_equal(
         protected: &[usize],
@@ -153,22 +186,16 @@ impl<const D: usize> LabelStorage<D> {
         {
             return false;
         }
-        match test {
-            // Full dominance: the additional cost joins the gap, then
-            // the vertex's packed cut fields.
-            InsertionTest::Full => {
-                let mut gap = (a.cost - b.cost) + (a.additional_cost - b.additional_cost);
-                if gap >= EPSILON {
-                    return false;
-                }
-                if cuts.is_empty() {
-                    return true;
-                }
-                let (wa, wb) = words();
-                packed_dominate(cuts, wa, wb, &mut gap)
-            }
-            InsertionTest::ResourcesAndCost => a.cost - b.cost < EPSILON,
-            _ => true,
+        test.costs_dominate(|| a.cost, || a.additional_cost, b, cuts, words)
+    }
+
+    /// Nonzero only when the column scan checks every active resource.
+    #[inline]
+    pub(super) fn scan_dimensions(g: &Graph<D>) -> usize {
+        match g.resources.as_slice() {
+            [ResourceKind::Disposable] if D >= 2 => 1,
+            [ResourceKind::Disposable, ResourceKind::Disposable] if D >= 2 => 2,
+            _ => 0,
         }
     }
 
@@ -177,7 +204,7 @@ impl<const D: usize> LabelStorage<D> {
     /// as scalars instead of reloading a freshly assembled `HotLabel`.
     #[inline]
     pub(super) fn next_candidate<const PREFIX: bool>(
-        g: &Graph<D>,
+        dimensions: usize,
         cols: &HotColumns<D>,
         from: usize,
         threshold: f64,
@@ -187,10 +214,6 @@ impl<const D: usize> LabelStorage<D> {
         forward: bool,
         ng: bool,
     ) -> usize {
-        let disposable = g
-            .resources
-            .iter()
-            .all(|k| matches!(k, ResourceKind::Disposable));
         macro_rules! scan {
             ($f:literal, $r:literal, $n:literal) => {
                 cols.next_candidate::<PREFIX, $f, $r, $n>(
@@ -202,15 +225,15 @@ impl<const D: usize> LabelStorage<D> {
                 )
             };
         }
-        match (disposable, g.resources.len(), forward, ng) {
-            (true, 1, true, true) => scan!(true, 1, true),
-            (true, 1, true, false) => scan!(true, 1, false),
-            (true, 1, false, true) => scan!(false, 1, true),
-            (true, 1, false, false) => scan!(false, 1, false),
-            (true, 2, true, true) => scan!(true, 2, true),
-            (true, 2, true, false) => scan!(true, 2, false),
-            (true, 2, false, true) => scan!(false, 2, true),
-            (true, 2, false, false) => scan!(false, 2, false),
+        match (dimensions, forward, ng) {
+            (1, true, true) => scan!(true, 1, true),
+            (1, true, false) => scan!(true, 1, false),
+            (1, false, true) => scan!(false, 1, true),
+            (1, false, false) => scan!(false, 1, false),
+            (2, true, true) => scan!(true, 2, true),
+            (2, true, false) => scan!(true, 2, false),
+            (2, false, true) => scan!(false, 2, true),
+            (2, false, false) => scan!(false, 2, false),
             _ => from,
         }
     }

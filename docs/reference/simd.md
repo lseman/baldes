@@ -8,6 +8,13 @@ Both features are off by default. Runtime detection keeps binaries portable:
 AVX-512F (when compiled in), AVX2, then the portable implementation. Scans
 shorter than 16 remaining labels use the portable implementation.
 
+During ordinary scalar insertion, a prefix scan checks one or two disposable
+resources and any required NG mask. After checking the key cutoff,
+[insertion](../../src/labeling/storage/insertion.rs) reads only the remaining
+hop and cost columns for a match. This applies to portable and SIMD scans
+when the label has at least two resource slots. Protected resources, equality
+constraints, cuts, branching and coupled state use the full dominance check.
+
 With `simd`, concatenation checks eight candidates at a time when the first
 two resources are disposable and there is no coupled kernel. The compiler
 can vectorize these contiguous comparisons. Each candidate still observes

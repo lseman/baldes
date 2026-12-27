@@ -6,7 +6,7 @@ use crate::rng::Xoroshiro128Plus;
 fn graph(rng: &mut Xoroshiro128Plus, equality: bool) -> Graph<2> {
     let customers = 8;
     let mut graph = Graph::<2>::new(customers + 2, 2).unwrap();
-    let mut data = graph.edit();
+    let data = graph.edit();
     if equality {
         data.resources[1] = ResourceKind::Equality;
     }
@@ -28,14 +28,13 @@ fn graph(rng: &mut Xoroshiro128Plus, equality: bool) -> Graph<2> {
         // Backward labels start from a fixed sink value: exactly five visits.
         data.vertices[customers + 1].bounds[1] = crate::Window::new(5., 5.).unwrap();
     }
-    drop(data);
     for tail in 0..=customers {
         for head in 1..customers + 2 {
             if tail == head || (tail == 0 && head == customers + 1) {
                 continue;
             }
             graph.add_arc(tail, head, 0.).unwrap();
-            let mut data = graph.edit();
+            let data = graph.edit();
             let arc = data.arcs.last_mut().unwrap();
             arc.cost = 1. + rng.uniform_below(9) as f64;
             arc.reduced_cost = arc.cost - rng.uniform_below(9) as f64 / 1.5;
@@ -56,11 +55,14 @@ fn deferred_records_match_a_sweep_that_builds_every_label() {
     let mut crossings = 0;
     for case in 0..12 {
         let graph = graph(&mut rng, case % 4 == 3);
-        for (check_ng, jump_arcs, labels_per_bucket) in [
-            (false, false, 1),
-            (false, false, i64::MAX),
-            (true, false, 3),
-            (true, true, i64::MAX),
+        for (check_ng, jump_arcs, labels_per_bucket, dominance_mode, max_route_arcs) in [
+            (false, false, 1, 0, None),
+            (false, false, i64::MAX, 0, None),
+            (true, false, 3, 0, None),
+            (true, true, i64::MAX, 0, None),
+            (false, false, 8, 1, Some(5)),
+            (true, true, 8, 1, Some(6)),
+            (true, false, 8, 0, Some(5)),
         ] {
             for forward in [true, false] {
                 let run = |deferred: bool| {
@@ -68,6 +70,7 @@ fn deferred_records_match_a_sweep_that_builds_every_label() {
                         &graph,
                         EngineControls {
                             bidirectional: true,
+                            dominance_mode,
                             steps: [4., 3.].into(),
                             target_buckets: 20,
                             use_symmetric_execution: false,
@@ -87,7 +90,10 @@ fn deferred_records_match_a_sweep_that_builds_every_label() {
                     let mut sweep = engine.sweep(forward, &mut terminals, &counts);
                     assert!(sweep.ctx.scalar_extensions(&graph));
                     assert!(sweep.storage.labels.kind() == RecordKind::Ordinary);
-                    let controls = Controls::default();
+                    let controls = Controls {
+                        max_route_arcs,
+                        ..Default::default()
+                    };
                     let now = Instant::now();
                     match (deferred, forward) {
                         (true, true) => sweep.run_records::<false, true, false, OrdinaryLabel<2>>(
