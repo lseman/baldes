@@ -451,7 +451,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
     ) -> Result<()> {
         let forward = FORWARD;
         let ctx = self.ctx;
-        let components = &ctx.grid.direction(forward).components;
+        let direction = ctx.grid.direction(forward);
         let flags = if self.ctx.runtime_bidirectional() {
             self.ctx.controls.direction_flags
         } else {
@@ -468,7 +468,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
             && !R::OWNS_AUXILIARY
             && self.fixing_completion.is_none()
             && self.ctx.scalar_extensions(g);
-        for component in components {
+        for component in &direction.components {
             loop {
                 let mut repeat = false;
                 for &id in component {
@@ -478,11 +478,6 @@ impl<'a, const D: usize> Sweep<'a, D> {
                     if self.storage.buckets[id.vertex][id.bucket].active.is_empty() {
                         continue;
                     }
-                    // The bucket graph is fixed during the sweep: copy each arc
-                    // as it is used instead of cloning the bucket's arc list.
-                    let arc_count = self.ctx.grid.direction(forward).buckets[id.vertex][id.bucket]
-                        .arcs
-                        .len();
                     // Same-bucket extensions go to `pending`, so this bucket's
                     // active list is fixed for the whole arc loop.
                     self.label_scratch.clear();
@@ -512,9 +507,14 @@ impl<'a, const D: usize> Sweep<'a, D> {
                         self.label_scratch
                             .extend_from_slice(&self.storage.buckets[id.vertex][id.bucket].active);
                     }
-                    for k in 0..arc_count {
-                        let arc =
-                            self.ctx.grid.direction(forward).buckets[id.vertex][id.bucket].arcs[k];
+                    // Still finish expansion and drain pending insertions when
+                    // the hop limit leaves no eligible labels.
+                    let arcs = if self.label_scratch.is_empty() {
+                        &[][..]
+                    } else {
+                        &direction.buckets[id.vertex][id.bucket].arcs[..]
+                    };
+                    for arc in arcs {
                         if (!self.ctx.phase.jump_arcs && arc.jump.is_some())
                             || arc.flags & flags == 0
                         {
@@ -549,7 +549,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                     continue;
                                 }
                                 if scalar {
-                                    let Some(step) = self.ctx.extend_scalar(g, forward, &arc, from)
+                                    let Some(step) = self.ctx.extend_scalar(g, forward, arc, from)
                                     else {
                                         continue;
                                     };
@@ -585,7 +585,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                             .extend_record_with_workspace::<BRANCHING, CUTS, _>(
                                                 g,
                                                 forward,
-                                                &arc,
+                                                arc,
                                                 from,
                                                 from.ancestry_id(index),
                                                 &mut self.coupled_workspace,
@@ -607,7 +607,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                     self.ctx.extend_record_with_workspace::<BRANCHING, CUTS, _>(
                                         g,
                                         forward,
-                                        &arc,
+                                        arc,
                                         from,
                                         from.id,
                                         &mut self.coupled_workspace,
@@ -762,9 +762,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
             for id in component {
                 let b = &self.storage.buckets[id.vertex][id.bucket];
                 let mut lower = b.active.first().map_or(NO_ROUTE_COST, |_| b.hot.key[0]);
-                for p in
-                    &self.ctx.grid.direction(forward).buckets[id.vertex][id.bucket].predecessors
-                {
+                for p in &direction.buckets[id.vertex][id.bucket].predecessors {
                     lower = lower.min(self.storage.buckets[id.vertex][p.bucket.bucket].lower_cost);
                 }
                 self.storage.buckets[id.vertex][id.bucket].lower_cost = lower;

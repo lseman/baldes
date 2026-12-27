@@ -46,7 +46,8 @@ fn graph(rng: &mut Xoroshiro128Plus, equality: bool) -> Graph<2> {
 }
 
 /// A sweep instantiated for branching but given no branch resources builds
-/// every record before dominance, so it is the oracle for the scalar path.
+/// every record before dominance. Give it a finite label budget so it
+/// also tests eligibility per arc instead of prefiltering the bucket.
 #[test]
 fn deferred_records_match_a_sweep_that_builds_every_label() {
     let mut rng = Xoroshiro128Plus::new(7);
@@ -63,6 +64,7 @@ fn deferred_records_match_a_sweep_that_builds_every_label() {
             (false, false, 8, 1, Some(5)),
             (true, true, 8, 1, Some(6)),
             (true, false, 8, 0, Some(5)),
+            (true, false, 8, 0, Some(0)),
         ] {
             for forward in [true, false] {
                 let run = |deferred: bool| {
@@ -91,6 +93,7 @@ fn deferred_records_match_a_sweep_that_builds_every_label() {
                     assert!(sweep.ctx.scalar_extensions(&graph));
                     assert!(sweep.storage.labels.kind() == RecordKind::Ordinary);
                     let controls = Controls {
+                        max_labels: if deferred { usize::MAX } else { usize::MAX - 1 },
                         max_route_arcs,
                         ..Default::default()
                     };

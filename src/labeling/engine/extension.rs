@@ -169,14 +169,14 @@ impl<const D: usize> Context<'_, D> {
         arc: &BucketArc,
         from: &L,
     ) -> Option<ScalarExtension<D>> {
-        let physical = &g.arcs[arc.physical];
-        let (vertex, resources) = self.extend_resources(g, forward, arc, from)?;
         let transition = if forward {
             &self.ng.forward[arc.physical]
         } else {
             &self.ng.backward[arc.physical]
         };
         let ng = transition.extend(from.ng(), 0)?;
+        let physical = &g.arcs[arc.physical];
+        let (vertex, resources) = self.extend_resources(g, forward, arc, from)?;
         let internal = self.grid.internal[vertex];
         let coordinate = self.grid.coordinate(resources.as_ref());
         let bucket = match self.grid.bucket_id_checked(forward, internal, coordinate) {
