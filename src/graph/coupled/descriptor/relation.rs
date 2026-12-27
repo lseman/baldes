@@ -51,9 +51,11 @@ pub struct MachinePathReconstruction {
 pub struct PairedFrontOperations;
 
 mod backward;
+mod backward_filter;
 mod continuation;
 mod minimum;
 mod reconstruction;
+mod waiting;
 fn finite(x: f64) -> Result<f64, FrontierUnknown> {
     if x.is_finite() {
         Ok(x)

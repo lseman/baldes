@@ -2,90 +2,18 @@
 use super::*;
 use crate::core::rounding::{add_down, add_up, multiply_down};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::graph::coupled) struct Range {
-    pub lo: f64,
-    pub hi: f64,
-}
-impl Default for Range {
-    fn default() -> Self {
-        Self::point(0.)
-    }
-}
-impl Range {
-    pub fn point(x: f64) -> Self {
-        Self { lo: x, hi: x }
-    }
-    pub fn unknown() -> Self {
-        Self {
-            lo: f64::NEG_INFINITY,
-            hi: f64::INFINITY,
-        }
-    }
-    pub fn finite(self) -> bool {
-        self.lo.is_finite() && self.hi.is_finite() && self.lo <= self.hi
-    }
-    pub fn add(self, b: Self) -> Self {
-        match (add_down(self.lo, b.lo), add_up(self.hi, b.hi)) {
-            (Some(lo), Some(hi)) => Self { lo, hi },
-            _ => Self::unknown(),
-        }
-    }
-    pub fn subtract(self, b: Self) -> Self {
-        self.add(Self {
-            lo: -b.hi,
-            hi: -b.lo,
-        })
-    }
-    pub fn multiply(self, b: Self) -> Self {
-        if self == Self::point(0.) || b == Self::point(0.) {
-            return Self::point(0.);
-        }
-        if !self.finite() || !b.finite() {
-            return Self::unknown();
-        }
-        let mut lo = f64::INFINITY;
-        let mut hi = f64::NEG_INFINITY;
-        for x in [self.lo, self.hi] {
-            for y in [b.lo, b.hi] {
-                let (Some(l), Some(h)) = (multiply_down(x, y), multiply_down(-x, y).map(|v| -v))
-                else {
-                    return Self::unknown();
-                };
-                lo = lo.min(l);
-                hi = hi.max(h);
-            }
-        }
-        Self { lo, hi }
-    }
-    pub fn divide_positive(self, divisor: f64) -> Self {
-        fn next_down(x: f64) -> f64 {
-            if x == 0. {
-                return -f64::from_bits(1);
-            }
-            f64::from_bits(if x > 0. {
-                x.to_bits() - 1
-            } else {
-                x.to_bits() + 1
-            })
-        }
-        if !self.finite() || !divisor.is_finite() || divisor <= 0. {
-            return Self::unknown();
-        }
-        let (lo, hi) = (self.lo / divisor, self.hi / divisor);
-        if !lo.is_finite() || !hi.is_finite() {
-            return Self::unknown();
-        }
-        Self {
-            lo: next_down(lo),
-            hi: -next_down(-hi),
-        }
-    }
-    fn include(&mut self, x: f64) {
-        self.lo = self.lo.min(x);
-        self.hi = self.hi.max(x);
-    }
-}
+mod cost;
+mod interval;
+mod pairing;
+mod preparation;
+
+pub(super) use cost::CostEnvelope;
+use interval::dot;
+pub(in crate::graph::coupled) use interval::Range;
+pub(crate) use pairing::CoupledPairSummary;
+#[cfg(test)]
+pub(super) use preparation::completion_hops;
+pub(super) use preparation::PreparedBounds;
 
 // Conservative version of the paired wrapper's endpoint disjointness test
 // over two hulls. The tolerance uses the largest possible endpoint magnitudes.
@@ -103,103 +31,7 @@ fn machine_domains_separated(starts: Range, ends: Range) -> bool {
     };
     gap > 0.0001f64.max(relative)
 }
-/// Bounds an arbitrary ordered floating sum of state-dependent arc charges.
-/// The exact-sum interval composes in O(1); a separate absolute sum and term
-/// count bound roundoff independently of the order used by suffix replay.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct CostEnvelope {
-    sum: Range,
-    absolute: f64,
-    terms: Option<usize>,
-}
-impl Default for CostEnvelope {
-    fn default() -> Self {
-        Self {
-            sum: Range::point(0.),
-            absolute: 0.,
-            terms: Some(0),
-        }
-    }
-}
-impl CostEnvelope {
-    pub(super) fn charge(range: Range) -> Self {
-        if range == Range::point(0.) {
-            return Self::default();
-        }
-        Self {
-            sum: range,
-            absolute: range.lo.abs().max(range.hi.abs()),
-            terms: Some(1),
-        }
-    }
-    pub(super) fn combine(&self, other: &Self) -> Self {
-        Self {
-            sum: self.sum.add(other.sum),
-            absolute: add_up(self.absolute, other.absolute).unwrap_or(f64::INFINITY),
-            terms: self
-                .terms
-                .and_then(|a| other.terms.and_then(|b| a.checked_add(b))),
-        }
-    }
-    pub(super) fn range(&self) -> Range {
-        let Some(terms) = self.terms else {
-            return Range::unknown();
-        };
-        if terms == 0 {
-            return Range::point(0.);
-        }
-        if terms as u128 > (1u128 << 52) || !self.sum.finite() || !self.absolute.is_finite() {
-            return Range::unknown();
-        }
-        let n = Range::point(terms as f64);
-        let relative = n.multiply(Range::point(f64::EPSILON));
-        if relative.hi >= 0.5 {
-            return Range::unknown();
-        }
-        // gamma_n <= 2*n*epsilon. The additive term also covers gradual
-        // underflow; no reassociation of the actual objective is assumed.
-        let error = Range::point(self.absolute)
-            .multiply(relative.multiply(Range::point(2.)))
-            .add(n.multiply(Range::point(f64::from_bits(1))));
-        self.sum.add(Range {
-            lo: -error.hi,
-            hi: error.hi,
-        })
-    }
-}
 
-fn dot_range(a: &[Range], b: &[Range]) -> Range {
-    if a.len() != b.len() {
-        return Range::unknown();
-    }
-    a.iter()
-        .zip(b)
-        .fold(Range::point(0.), |sum, (&a, &b)| sum.add(a.multiply(b)))
-}
-// Mixed point/interval dots retain the exact ordered interval arithmetic while
-// avoiding temporary Vec<Range> allocations in every completion query.
-fn dot_values(coefficients: &[Range], values: &[f64]) -> Range {
-    if coefficients.len() != values.len() {
-        return Range::unknown();
-    }
-    coefficients
-        .iter()
-        .zip(values)
-        .fold(Range::point(0.), |sum, (&a, &x)| {
-            sum.add(a.multiply(Range::point(x)))
-        })
-}
-fn dot_coefficients(coefficients: &[f64], values: &[Range]) -> Range {
-    if coefficients.len() != values.len() {
-        return Range::unknown();
-    }
-    coefficients
-        .iter()
-        .zip(values)
-        .fold(Range::point(0.), |sum, (&a, &x)| {
-            sum.add(Range::point(a).multiply(x))
-        })
-}
 fn correction(coefficients: &[Range], numeric: &[Range], initial: &[f64]) -> Range {
     if numeric.len() != initial.len() {
         return Range::unknown();
@@ -213,7 +45,7 @@ fn correction(coefficients: &[Range], numeric: &[Range], initial: &[f64]) -> Ran
     }
     // Enclose the two dots separately: this also bounds their actual rounded
     // evaluations, rather than assuming dot(c,x-i) has identical rounding.
-    dot_range(coefficients, numeric).subtract(dot_values(coefficients, initial))
+    dot(coefficients, numeric).subtract(dot(coefficients, initial))
 }
 
 /// Direction-wide hulls of retained labels. No path-length/sign assumption is
@@ -523,8 +355,8 @@ impl CoupledKernel {
         if !forward {
             let suffix = state.suffix.as_ref().unwrap();
             for bound in &suffix.bounds {
-                let value = Range::point(bound.offset)
-                    .add(dot_coefficients(&bound.coefficients, &opposite.numeric));
+                let value =
+                    Range::point(bound.offset).add(dot(&bound.coefficients, &opposite.numeric));
                 if value.hi < bound.bounds.lower || value.lo > bound.bounds.upper {
                     return false;
                 }
@@ -594,10 +426,10 @@ impl CoupledKernel {
             if state.numeric.as_slice() == self.initial {
                 Range::point(0.)
             } else {
-                dot_values(&opposite.coefficients, &state.numeric).subtract(
+                dot(&opposite.coefficients, &state.numeric).subtract(
                     opposite
                         .initial_dot
-                        .unwrap_or_else(|| dot_values(&opposite.coefficients, &self.initial)),
+                        .unwrap_or_else(|| dot(&opposite.coefficients, &self.initial)),
                 )
             }
         } else if opposite.numeric.len() == self.initial.len()
@@ -616,7 +448,7 @@ impl CoupledKernel {
                 .fold(Range::point(0.), |sum, (&a, &x)| {
                     sum.add(Range::point(a).multiply(Range::point(x)))
                 });
-            dot_coefficients(coefficients, &opposite.numeric).subtract(initial)
+            dot(coefficients, &opposite.numeric).subtract(initial)
         };
         let nonlinear = if forward {
             opposite.state_costs
@@ -731,177 +563,6 @@ impl CoupledKernel {
     }
 }
 
-/// One finite continuation horizon for numeric bounds and signed dominance.
-/// NG memory alone does not bound a walk through group-free vertices.
-pub(super) fn completion_hops<const D: usize>(g: &Graph<D>) -> Option<usize> {
-    let simple_hops = g.vertices.len().saturating_sub(1);
-    let elementary_hops = (g.elementary
-        && g.vertices
-            .iter()
-            .enumerate()
-            .all(|(v, x)| v == g.source || v == g.sink || !x.elements.is_empty()))
-    .then_some(simple_hops);
-    let mut hops = [g.max_route_arcs(), elementary_hops]
-        .into_iter()
-        .flatten()
-        .reduce(usize::min);
-    // Only scan the physical topology when cumulative resources need a
-    // finite hop proof and the existing bound could be improved by a DAG.
-    if hops.map_or(true, |bound| bound > simple_hops) && g.is_acyclic() {
-        hops = Some(simple_hops);
-    }
-    hops
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct PreparedBounds {
-    pub continuation_hops: Option<usize>,
-    pub numeric: Vec<Range>,
-    pub weights: Vec<Range>,
-    pub dependency_order: super::dependency_order::DependencyOrder,
-    pub exact_costs: bool,
-}
-impl PreparedBounds {
-    pub fn new<const D: usize>(
-        g: &Graph<D>,
-        definitions: &[CoupledResource],
-        slots: &[Option<usize>],
-        initial: &[f64],
-    ) -> Self {
-        // Full elementarity only bounds physical visits when every nonterminal
-        // owns an element. Group-free vertices may otherwise repeat forever.
-        let needs_hop_bounds = definitions.iter().any(|definition| {
-            matches!(
-                definition,
-                CoupledResource::CumulativeCost { .. } | CoupledResource::CustomResource { .. }
-            )
-        });
-        let hops = needs_hop_bounds.then(|| completion_hops(g)).flatten();
-        // Use a floating count only when it is exact. Larger route caps retain
-        // conservative unbounded domains instead of underestimating a visit
-        // count after an integer-to-f64 conversion.
-        let hop_count = hops.and_then(|count| {
-            let value = count as f64;
-            ((value as u128) == count as u128).then_some(value)
-        });
-        let mut numeric: Vec<_> = initial.iter().copied().map(Range::point).collect();
-        let mut weights = vec![Range::point(0.); initial.len()];
-        let mut exact_costs = true;
-        let mut total_cost = Range::point(0.);
-        for (r, definition) in definitions.iter().enumerate() {
-            match definition {
-                CoupledResource::CumulativeCost {
-                    increments,
-                    weights: w,
-                    source_upper,
-                    ..
-                }
-                | CoupledResource::CustomResource {
-                    increments,
-                    weights: w,
-                    backward_bound: source_upper,
-                    ..
-                } => {
-                    let i = slots[r].unwrap();
-                    let initial = initial[i];
-                    let (min, max) = increments
-                        .iter()
-                        .fold((0f64, 0f64), |(min, max), &x| (min.min(x), max.max(x)));
-                    let integral =
-                        initial.fract() == 0. && increments.iter().all(|x| x.fract() == 0.);
-                    let domain = hop_count.map(|count| {
-                        let exact_sum = Range::point(initial)
-                            .add(Range { lo: min, hi: max }.multiply(Range::point(count)));
-                        let absolute =
-                            Range::point(min.abs().max(max.abs())).multiply(Range::point(count));
-                        let relative = Range::point(count).multiply(Range::point(f64::EPSILON));
-                        if relative.hi >= 0.5 || !absolute.finite() {
-                            return Range::unknown();
-                        }
-                        // Enclose the h rounded state additions as well as the
-                        // exact interval sum. The gamma bound is deliberately
-                        // symmetric; it is a pruning domain, not an objective.
-                        let error = absolute
-                            .multiply(relative.multiply(Range::point(2.)))
-                            .add(Range::point(count).multiply(Range::point(f64::from_bits(1))));
-                        exact_sum.add(Range {
-                            lo: -error.hi,
-                            hi: error.hi,
-                        })
-                    });
-                    let finite_domain = domain.filter(|range| range.finite());
-                    let exact = integral
-                        && finite_domain
-                            .is_some_and(|d| d.lo.abs().max(d.hi.abs()) <= 4_503_599_627_370_496.);
-                    numeric[i] = if let Some(domain) = finite_domain {
-                        domain
-                    } else {
-                        Range {
-                            lo: if min >= 0. {
-                                initial
-                            } else {
-                                f64::NEG_INFINITY
-                            },
-                            hi: if max <= 0. { initial } else { f64::INFINITY },
-                        }
-                    };
-                    // The source bound promises that no prefix adds more than
-                    // it, which bounds a backward label's entry state (the
-                    // reference's backward max(0, x_a - x_b) * bound).
-                    if let Some(k) = source_upper {
-                        if min >= 0. && w.iter().all(|&x| x >= 0.) {
-                            if let Some(hi) = crate::core::rounding::add_up(initial, *k) {
-                                numeric[i].hi = numeric[i].hi.min(hi);
-                            }
-                        }
-                    }
-                    let (min, max) = w
-                        .iter()
-                        .fold((0f64, 0f64), |(min, max), &x| (min.min(x), max.max(x)));
-                    weights[i] = hop_count.map_or(
-                        Range {
-                            lo: if min == 0. { 0. } else { f64::NEG_INFINITY },
-                            hi: if max == 0. { 0. } else { f64::INFINITY },
-                        },
-                        |h| Range { lo: min, hi: max }.multiply(Range::point(h)),
-                    );
-                    let exact = exact && w.iter().all(|x| x.fract() == 0.);
-                    exact_costs &= exact;
-                    if let (true, Some(h)) = (exact, hop_count) {
-                        let abs = numeric[i].lo.abs().max(numeric[i].hi.abs());
-                        total_cost = total_cost.add(
-                            Range::point(abs)
-                                .multiply(Range::point(min.abs().max(max.abs())))
-                                .multiply(Range::point(h)),
-                        );
-                    }
-                }
-                CoupledResource::Dependent { bounds, .. }
-                | CoupledResource::PiecewiseLinearDependent { bounds, .. }
-                | CoupledResource::PiecewiseLinearResource { bounds, .. }
-                | CoupledResource::EncodedPiecewiseLinearResource { bounds, .. }
-                | CoupledResource::EncodedPiecewiseLinearDependent { bounds, .. } => {
-                    numeric[slots[r].unwrap()] = Range {
-                        lo: bounds.lower,
-                        hi: bounds.upper,
-                    };
-                }
-                _ => {}
-            }
-        }
-        exact_costs &= total_cost.finite() && total_cost.hi <= 4_503_599_627_370_496.;
-        let dependency_order =
-            super::dependency_order::DependencyOrder::prepare(definitions, slots, &numeric);
-        Self {
-            continuation_hops: hops,
-            numeric,
-            weights,
-            dependency_order,
-            exact_costs,
-        }
-    }
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/unit/graph/coupled/kernel/bounds/coupled_hull_tests.rs"]
 mod coupled_hull_tests;
@@ -909,190 +570,6 @@ mod coupled_hull_tests;
 #[cfg(test)]
 #[path = "../../../../tests/unit/graph/coupled/kernel/bounds/cost_envelope_tests.rs"]
 mod cost_envelope_tests;
-
-/// A necessary resource relation for all pairs represented by two hulls. It
-/// cannot certify a route and is usable only for a query contained in its hull.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CoupledPairSummary {
-    pub(crate) possible: bool,
-    pub(crate) correction_lower: f64,
-}
-impl Default for CoupledPairSummary {
-    fn default() -> Self {
-        Self {
-            possible: true,
-            correction_lower: f64::NEG_INFINITY,
-        }
-    }
-}
-impl CoupledStateBounds {
-    pub(crate) fn prepare(&mut self, kernel: &CoupledKernel) {
-        self.initial_dot = Some(dot_values(&self.coefficients, &kernel.initial));
-    }
-    pub(crate) fn usable(&self) -> bool {
-        !self.invalid && self.count > 0
-    }
-    pub(crate) fn contains(&self, state: Option<&CoupledLabelState>) -> bool {
-        let Some(state) = state else {
-            return false;
-        };
-        let coefficients = state
-            .suffix
-            .as_ref()
-            .map_or(&[][..], |s| s.coefficients.as_slice());
-        let costs = state
-            .suffix
-            .as_ref()
-            .map_or(Range::point(0.), |s| s.state_costs.range());
-        let within = |r: &Range, x: f64| x.is_finite() && r.lo <= x && x <= r.hi;
-        self.usable()
-            && self.direction == Some(state.suffix.is_none())
-            && (!self.paired_ordered_keys
-                || state
-                    .paired_completion_key(0., 0.)
-                    .is_some_and(f64::is_finite))
-            && self.numeric.len() == state.numeric.len()
-            && self.coefficients.len() == coefficients.len()
-            && self.selection.len() == state.selection.len()
-            && self.loads.len() == state.loads.len()
-            && self.paired_domains.len() == state.slope_relations.len()
-            && self
-                .numeric
-                .iter()
-                .zip(&state.numeric)
-                .all(|(r, &x)| within(r, x))
-            && self
-                .coefficients
-                .iter()
-                .zip(coefficients)
-                .all(|(r, &x)| within(r, x))
-            && self
-                .selection
-                .iter()
-                .zip(&state.selection)
-                .all(|(&union, &x)| x & !union == 0)
-            && self
-                .loads
-                .iter()
-                .zip(&state.loads)
-                .all(|(r, x)| r.iter().zip(x).all(|(r, &x)| within(r, x)))
-            && self
-                .paired_domains
-                .iter()
-                .zip(&state.slope_relations)
-                .all(|(hull, label)| {
-                    let Some(hull) = hull else {
-                        return true;
-                    };
-                    let Some(history) = &label.machine_history else {
-                        return false;
-                    };
-                    let [front] = history.last().front().components() else {
-                        return false;
-                    };
-                    let (Some(first), Some(last)) = (front.pairs().first(), front.pairs().last())
-                    else {
-                        return false;
-                    };
-                    within(&hull[0], first.1) && within(&hull[1], last.1)
-                })
-            && costs.lo >= self.state_costs.lo
-            && costs.hi <= self.state_costs.hi
-    }
-}
-impl CoupledKernel {
-    pub(crate) fn pairing_summary(
-        &self,
-        a: &CoupledStateBounds,
-        b: &CoupledStateBounds,
-    ) -> CoupledPairSummary {
-        if !a.usable() || !b.usable() || a.direction == b.direction {
-            return CoupledPairSummary::default();
-        }
-        let (f, b) = if a.direction == Some(true) {
-            (a, b)
-        } else {
-            (b, a)
-        };
-        if f.direction != Some(true)
-            || b.direction != Some(false)
-            || f.selection.len() != b.selection.len()
-            || f.loads.len() != b.loads.len()
-        {
-            return CoupledPairSummary::default();
-        }
-        let mut possible = !f
-            .selection
-            .iter()
-            .zip(&b.selection)
-            .any(|(&x, &y)| x & y == 0);
-        if self.front_program_domain && f.paired_domains.len() == b.paired_domains.len() {
-            for (left, right) in f.paired_domains.iter().zip(&b.paired_domains) {
-                if let (Some(left), Some(right)) = (left, right) {
-                    if machine_domains_separated(left[0], right[1])
-                        || machine_domains_separated(right[0], left[1])
-                    {
-                        possible = false;
-                    }
-                }
-            }
-        }
-        let mut index = 0;
-        for definition in self.definitions.iter() {
-            if let CoupledResource::SimultaneousPickupDelivery {
-                capacity,
-                tolerance,
-                ..
-            } = definition
-            {
-                let (Some(f), Some(b)) = (f.loads.get(index), b.loads.get(index)) else {
-                    return CoupledPairSummary::default();
-                };
-                let deliveries = f[0].add(b[0]);
-                let peak = f[2].lo.max(f[1].add(b[2]).lo);
-                if add_down(deliveries.lo, peak).is_some_and(|lower| lower > capacity + tolerance) {
-                    possible = false;
-                }
-                index += 1;
-            }
-        }
-        // The selection/load rejection above is necessary independently of
-        // other resource families. Their objective contributions, however,
-        // cannot be inferred from these numeric hulls.
-        let correction_lower = if self.machine_paired_join_complete()
-            && self.cost_scale == 1.
-            && self.pricing_activities.is_empty()
-            && f.paired_ordered_keys
-            && b.paired_ordered_keys
-        {
-            0.
-        } else if self.weighted_objective
-            || !self.pricing_activities.is_empty()
-            || !self.front_indices.is_empty()
-            || !self.slope_indices.is_empty()
-            || self
-                .slope_paired
-                .iter()
-                .any(|resource| resource.has_costs())
-            || !self.plugins.is_empty()
-        {
-            f64::NEG_INFINITY
-        } else if self.has_costs() {
-            let range = correction(&b.coefficients, &f.numeric, &self.initial).add(b.state_costs);
-            if range.lo.is_finite() {
-                range.lo
-            } else {
-                f64::NEG_INFINITY
-            }
-        } else {
-            0.
-        };
-        CoupledPairSummary {
-            possible,
-            correction_lower,
-        }
-    }
-}
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/graph/coupled/kernel/bounds/pairing_tests.rs"]
@@ -1105,3 +582,7 @@ mod merge_tests;
 #[cfg(test)]
 #[path = "../../../../tests/unit/graph/coupled/kernel/bounds/backward_lattice_tests.rs"]
 mod backward_lattice_tests;
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/graph/coupled/kernel/bounds/interval_tests.rs"]
+mod interval_tests;

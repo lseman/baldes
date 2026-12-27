@@ -93,6 +93,22 @@ traversal order, pruning and deadlines. [Enumeration joins](../../src/enumeratio
 compute costs and recover the physical arc sequence. Forward and directional
 enumeration share the same coupled-resource cost calculation.
 
+## Coupled resources
+
+[Interval arithmetic](../../src/graph/coupled/kernel/bounds/interval.rs)
+keeps the order of floating-point operations when evaluating dot products.
+[Resource preparation](../../src/graph/coupled/kernel/bounds/preparation.rs)
+and [arc cost envelopes](../../src/graph/coupled/kernel/bounds/cost.rs)
+share the roundoff bound for repeated additions. A
+[pairing summary](../../src/graph/coupled/kernel/bounds/pairing.rs) can rule
+out combinations of label sets only when the query lies inside their bounds.
+
+For paired fronts, [backward filtering](../../src/graph/coupled/descriptor/relation/backward_filter.rs)
+checks coverage and scans lower bounds. [Waiting](../../src/graph/coupled/descriptor/relation/waiting.rs)
+uses the [minimum](../../src/graph/coupled/descriptor/relation/minimum.rs)
+of two fronts to find a meeting point. An unsupported calculation leaves
+feasibility unknown.
+
 ## Tree search and strong branching
 
 [Tree setup](../../src/master/tree/adapters/model/setup.rs) validates fresh
