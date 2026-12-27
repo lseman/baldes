@@ -109,6 +109,17 @@ uses the [minimum](../../src/graph/coupled/descriptor/relation/minimum.rs)
 of two fronts to find a meeting point. An unsupported calculation leaves
 feasibility unknown.
 
+[Composition](../../src/graph/coupled/descriptor/composition.rs) reuses the
+outer segment index during strict-domain evaluation. The scan still charges
+the original lookup budget so work limits give consistent results.
+Run `cargo run --release --example paired_composition_bench` to measure
+prepared maps with 4, 32 and 256 segments.
+
+[Path replay](../../src/graph/coupled/kernel/joining/replay.rs) builds
+suffix states once per backward scan. If an extension fails, matching can
+still use completed suffixes. A bound over all splits requires the scan to
+finish successfully.
+
 ## Tree search and strong branching
 
 [Tree setup](../../src/master/tree/adapters/model/setup.rs) validates fresh

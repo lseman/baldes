@@ -797,3 +797,27 @@ fn machine_near_knot_composition_is_not_a_strict_source_function_certificate() {
             .unwrap()
     );
 }
+
+#[test]
+fn strict_scan_matches_binary_lookup_at_clipped_and_exact_knots() {
+    let outer = f(&[(3., 0.), (2., 1.), (-1., 2.), (4., 4.)]);
+    let inner = f(&[(0., 0.), (1., 1.), (2., 2.), (0.5, 4.)]);
+    for (lower, upper) in [(0., 4.), (1., 4.), (0.5, 2.), (1., 1.), (4., 4.)] {
+        let result = complete(compose_increasing(
+            &outer,
+            &inner,
+            lower,
+            upper,
+            FrontOperationPolicy::StrictDomain,
+            FrontierBudget::default(),
+        ));
+        for &(_, x) in result.pairs() {
+            let eval = |f: &PreparedSlopeFunction, x| {
+                f.evaluate(x, EvaluationPolicy::StrictDomain)
+                    .unwrap()
+                    .unwrap()
+            };
+            assert_eq!(eval(&result, x), eval(&outer, eval(&inner, x)));
+        }
+    }
+}

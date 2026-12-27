@@ -280,6 +280,8 @@ impl SourceReplayWitness {
     }
 }
 mod algebra;
+mod keys;
+mod waiting_scan;
 type FrontResult<T> = Result<T, FrontierUnknown>;
 struct Work {
     budget: FrontierBudget,
