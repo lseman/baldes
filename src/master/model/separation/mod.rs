@@ -475,7 +475,7 @@ impl<'a, const D: usize> Round<'a, D> {
     }
 
     /// First-network vertices in network `k`'s own vertex space.
-    fn from_lead(&self, k: usize, vertices: &[usize]) -> Result<Vec<usize>> {
+    fn map_lead_vertices(&self, k: usize, vertices: &[usize]) -> Result<Vec<usize>> {
         vertices
             .iter()
             .map(|&v| {

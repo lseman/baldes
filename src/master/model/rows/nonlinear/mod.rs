@@ -84,7 +84,7 @@ pub(in crate::master::model) fn deterministic_entries<const D: usize>(
         let sum = accumulate(&mut sums, row, 0, 0);
         *sum = sum
             .checked_add(coefficient)
-            .filter(|&v| v >= 0 && v <= (1_i64 << 53))
+            .filter(|&v| (0..=(1_i64 << 53)).contains(&v))
             .ok_or_else(|| invalid("composite nonlinear coefficient overflow"))?;
     }
     let mut result: Vec<_> = sums.into_iter().map(|(r, a)| (r, a as f64)).collect();

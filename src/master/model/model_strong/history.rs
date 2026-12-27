@@ -105,7 +105,7 @@ impl History {
                 && self
                     .incumbent
                     .as_ref()
-                    .map_or(true, |best| witness.0 < best.0)
+                    .is_none_or(|best| witness.0 < best.0)
             {
                 self.incumbent = Some(witness);
             }

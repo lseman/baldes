@@ -158,7 +158,7 @@ impl Symbolic {
                     // One retained scratch buffer per batch. Node tasks may
                     // use the same pool without holding locks or borrowing
                     // another batch's workspace.
-                    let batch = (tasks.len() + workers - 1) / workers;
+                    let batch = tasks.len().div_ceil(workers);
                     tasks
                         .par_chunks_mut(batch)
                         .zip(dense.par_iter_mut())
@@ -460,7 +460,7 @@ impl FactorWorkspace {
         let changed = self
             .assembly
             .as_ref()
-            .map_or(true, |plan| !Arc::ptr_eq(plan, &symbolic.assembly));
+            .is_none_or(|plan| !Arc::ptr_eq(plan, &symbolic.assembly));
         if changed || self.tasks.len() != symbolic.fronts.len() || self.tree != tree {
             self.assembly = Some(Arc::clone(&symbolic.assembly));
             self.tree = tree;

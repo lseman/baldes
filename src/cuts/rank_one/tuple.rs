@@ -78,8 +78,8 @@ impl<'a> TupleSeparation<'a> {
                         continue;
                     }
                     s.one_row_value[i] += col.value;
-                    for j in i + 1..n as usize {
-                        if cnt[j] == 0 {
+                    for (j, &count) in cnt[..n as usize].iter().enumerate().skip(i + 1) {
+                        if count == 0 {
                             continue;
                         }
                         s.two_row_value[i][j] += col.value;
@@ -110,7 +110,7 @@ impl<'a> TupleSeparation<'a> {
                             }
                         }
                     }
-                    if !(all_three > 0.0) {
+                    if all_three.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
                         continue;
                     }
                     let t = Tuple {
@@ -142,7 +142,7 @@ impl<'a> TupleSeparation<'a> {
                             visiting.push(q);
                         }
                     }
-                    if !(value > 0.0) {
+                    if value.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
                         continue;
                     }
                     s.quadruples
@@ -262,7 +262,9 @@ impl<'a> TupleSeparation<'a> {
         if (pb + pc) + self.two_row_value[bb][cc] - 2.0 * self.get3(b, c, l, true) > limit {
             return false;
         }
-        !((pa + pc) + self.two_row_value[aa][cc] - 2.0 * self.get3(a, c, l, true) > limit)
+        ((pa + pc) + self.two_row_value[aa][cc] - 2.0 * self.get3(a, c, l, true))
+            .partial_cmp(&limit)
+            != Some(std::cmp::Ordering::Greater)
     }
     /// Violation of the 1/2 cut on five rows, from stored tuple values.
     fn five_rows_type0(&self, ids: &[i32]) -> f64 {
@@ -283,28 +285,27 @@ impl<'a> TupleSeparation<'a> {
             pairs += p(x, y);
         }
         let excess = pairs - 2.0;
-        if !(excess > 0.0) {
+        if excess.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return 0.0;
         }
         let mut v = excess + 2.0;
         if !self.three_row_subsets.is_empty() {
             let mut t3 = 0.0;
             for s in &self.three_row_subsets {
-                t3 = t3
-                    + self.get3(
-                        ids[s[0] as usize],
-                        ids[s[1] as usize],
-                        ids[s[2] as usize],
-                        false,
-                    );
+                t3 += self.get3(
+                    ids[s[0] as usize],
+                    ids[s[1] as usize],
+                    ids[s[2] as usize],
+                    false,
+                );
             }
-            v = v - (t3 + t3);
+            v -= t3 + t3;
         }
         let mut q = 0.0;
-        q = q + self.get4(ids[1], ids[2], ids[3], ids[4]);
-        q = q + self.get4(ids[0], ids[2], ids[3], ids[4]);
-        q = q + self.get4(ids[0], ids[1], ids[3], ids[4]);
-        q = q + self.get4(ids[0], ids[1], ids[2], ids[4]);
+        q += self.get4(ids[1], ids[2], ids[3], ids[4]);
+        q += self.get4(ids[0], ids[2], ids[3], ids[4]);
+        q += self.get4(ids[0], ids[1], ids[3], ids[4]);
+        q += self.get4(ids[0], ids[1], ids[2], ids[4]);
         let r = (q + self.get4(ids[0], ids[1], ids[2], ids[3])) * 4.0 + v;
         let f = self.get5(ids);
         maxsd((r - f * 8.0) - 2.0, 0.0)
@@ -316,7 +317,7 @@ impl<'a> TupleSeparation<'a> {
         }
         let mut t = 0.0;
         for s in &self.three_row_subsets {
-            t = t + self.get3(
+            t += self.get3(
                 ids[s[0] as usize],
                 ids[s[1] as usize],
                 ids[s[2] as usize],
@@ -324,15 +325,15 @@ impl<'a> TupleSeparation<'a> {
             );
         }
         let excess = t - 1.0;
-        if !(excess > 0.0) {
+        if excess.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return 0.0;
         }
         let mut v = excess + 1.0;
-        v = v - 3.0 * self.get4(ids[1], ids[2], ids[3], ids[4]);
-        v = v - 3.0 * self.get4(ids[0], ids[2], ids[3], ids[4]);
-        v = v - 3.0 * self.get4(ids[0], ids[1], ids[3], ids[4]);
-        v = v - 3.0 * self.get4(ids[0], ids[1], ids[2], ids[4]);
-        v = v - 3.0 * self.get4(ids[0], ids[1], ids[2], ids[3]);
+        v -= 3.0 * self.get4(ids[1], ids[2], ids[3], ids[4]);
+        v -= 3.0 * self.get4(ids[0], ids[2], ids[3], ids[4]);
+        v -= 3.0 * self.get4(ids[0], ids[1], ids[3], ids[4]);
+        v -= 3.0 * self.get4(ids[0], ids[1], ids[2], ids[4]);
+        v -= 3.0 * self.get4(ids[0], ids[1], ids[2], ids[3]);
         let f = self.get5(ids);
         maxsd((f * 6.0 + v) - 1.0, 0.0)
     }
@@ -354,15 +355,18 @@ impl<'a> TupleSeparation<'a> {
                 w += pl[b as usize];
                 w += pl[c as usize];
                 let mut x = -self.get3(l, b, c, true);
-                x = x - self.get3(a, l, c, true);
-                x = x - self.get3(a, b, l, true);
+                x -= self.get3(a, l, c, true);
+                x -= self.get3(a, b, l, true);
                 let violation = maxsd((x + w) - 1.0, 0.0);
                 if violation > best_violation {
                     best_violation = violation;
                     best_row = l;
                 }
             }
-            if best_row == -1 || !(best_violation > self.violation_tolerance) {
+            if best_row == -1
+                || best_violation.partial_cmp(&self.violation_tolerance)
+                    != Some(std::cmp::Ordering::Greater)
+            {
                 continue;
             }
             let mut rows = t.ids.clone();
@@ -452,7 +456,9 @@ impl<'a> TupleSeparation<'a> {
                     self.five_rows_type1(&key)
                 };
                 let violation = raw / rhs;
-                if !(violation > self.violation_tolerance) {
+                if violation.partial_cmp(&self.violation_tolerance)
+                    != Some(std::cmp::Ordering::Greater)
+                {
                     continue;
                 }
                 if !self.skip_subcut_checks

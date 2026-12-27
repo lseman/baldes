@@ -78,10 +78,10 @@ fn visit<const D: usize>(g: &Graph<D>, vertex: usize, q: &[f64], cost: f64, best
     for a in g.arcs.iter().filter(|a| a.tail == vertex) {
         let mut next = q.to_vec();
         let mut feasible = true;
-        for r in 0..g.resources.len() {
+        for (r, value) in next[..g.resources.len()].iter_mut().enumerate() {
             let w = g.vertices[a.head].bounds[r];
-            next[r] = (next[r] + a.consumption[r]).max(w.lower);
-            if next[r] > w.upper {
+            *value = (*value + a.consumption[r]).max(w.lower);
+            if *value > w.upper {
                 feasible = false;
                 break;
             }

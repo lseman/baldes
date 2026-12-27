@@ -259,7 +259,8 @@ fn paired_pricing_and_enumeration_match_reference_direction_and_export_contracts
                     .unwrap();
                 let priced = solver.price_phase(0, 64, false).unwrap();
                 assert!(priced.exact, "{} direction={direction}", case.name);
-                let value = (!priced.columns.is_empty()).then(|| priced.minimum_reduced_cost + 64.);
+                let value =
+                    (!priced.columns.is_empty()).then_some(priced.minimum_reduced_cost + 64.);
                 assert!(
                 whole_case.is_some() || native.contains(&value),
                 "{} direction={direction}: priced {value:?} is not a native split value {native:?}",

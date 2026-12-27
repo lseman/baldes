@@ -95,8 +95,8 @@ impl Separation {
             generate_different_permuts(&mut p, &mut perms, 0);
             self.permutations_190.resize(perms.len(), vec![0]);
             for (i, perm) in perms.iter().enumerate() {
-                for j in 0..=4 {
-                    match perm[j] {
+                for (j, &entry) in perm[..=4].iter().enumerate() {
+                    match entry {
                         1 => self.permutations_190[i].push(j as i32),
                         2 => self.permutations_190[i][0] = j as i32,
                         _ => {}
@@ -113,8 +113,8 @@ impl Separation {
         generate_different_permuts(&mut p, &mut perms, 0);
         self.covering_permutations.resize(perms.len(), vec![0]);
         for (i, perm) in perms.iter().enumerate() {
-            for j in 0..=4 {
-                match perm[j] {
+            for (j, &entry) in perm[..=4].iter().enumerate() {
+                match entry {
                     2 => self.covering_permutations[i].push(j as i32),
                     1 => self.covering_permutations[i][0] = j as i32,
                     _ => {}

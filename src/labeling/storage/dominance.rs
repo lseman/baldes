@@ -137,6 +137,10 @@ impl<const D: usize> LabelStorage<D> {
     /// when full dominance reaches a nonempty cut list. Every scalar
     /// coordinate is held in the fixed-size hot cache.
     #[inline(always)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn dominates_hot<'w>(
         g: &Graph<D>,
         a: &HotLabel<D>,
@@ -158,6 +162,10 @@ impl<const D: usize> LabelStorage<D> {
     }
 
     #[inline(always)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Pass label fields separately so dominance can run directly on column slices"
+    )]
     pub(crate) fn dominates_hot_slices<'w>(
         g: &Graph<D>,
         a: &HotLabel<D>,
@@ -203,6 +211,10 @@ impl<const D: usize> LabelStorage<D> {
     /// specialization every index is a candidate. Pass the candidate resources
     /// as scalars instead of reloading a freshly assembled `HotLabel`.
     #[inline]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Pass label fields separately so dominance can run directly on column slices"
+    )]
     pub(super) fn next_candidate<const PREFIX: bool>(
         dimensions: usize,
         cols: &HotColumns<D>,

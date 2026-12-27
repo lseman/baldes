@@ -1,4 +1,6 @@
 //! Compile original variable associations into the physical pricing model.
+type RecordedMatch = Arc<dyn Fn(&[usize], f64) -> Result<bool> + Send + Sync>;
+
 mod reporting;
 
 use crate::master::model::*;
@@ -79,7 +81,7 @@ pub struct AggregateVariableBranching {
 #[derive(Clone)]
 struct ActivitySource {
     kernel: Arc<crate::graph::coupled::CoupledKernel>,
-    recorded_match: Arc<dyn Fn(&[usize], f64) -> Result<bool> + Send + Sync>,
+    recorded_match: RecordedMatch,
 }
 impl std::fmt::Debug for ActivitySource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

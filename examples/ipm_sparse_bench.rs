@@ -108,7 +108,7 @@ fn main() {
 fn selected(name: &str) -> bool {
     std::env::args()
         .nth(4)
-        .map_or(true, |filter| filter == "all" || filter == name)
+        .is_none_or(|filter| filter == "all" || filter == name)
 }
 
 fn measure(name: &str, a: SparseMatrix, repeats: usize) {

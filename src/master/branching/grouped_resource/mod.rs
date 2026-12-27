@@ -180,7 +180,7 @@ impl AccumulatedResourceGroupBranch {
                     .resource_profile
                     .get(i + 1)
                     .and_then(|q| q.get(self.resource))
-                    .map_or(true, |&q| !self.rule(arc).satisfied_by(q))
+                    .is_none_or(|&q| !self.rule(arc).satisfied_by(q))
         }) as u8 as f64;
         if nonlinear_only && super::ACCUMULATED_RESOURCE_IN_PRICING {
             // Blocked arcs already contribute through the additive entries.

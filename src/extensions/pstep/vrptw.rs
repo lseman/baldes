@@ -130,7 +130,7 @@ impl TimeWindowProblem {
         if jobs.is_empty() {
             return Ok(round);
         }
-        let chunk = (jobs.len() + workers - 1) / workers;
+        let chunk = jobs.len().div_ceil(workers);
         round.workers = jobs.chunks(chunk).len();
         let batches = std::thread::scope(|scope| {
             let handles: Vec<_> = jobs
@@ -394,7 +394,7 @@ impl<'a> Search<'a> {
             if self.extensions > self.options.max_labels_per_job {
                 return Err(incomplete("VRPTW p-step extension limit"));
             }
-            if (self.extensions == 1 || self.extensions % 256 == 0)
+            if (self.extensions == 1 || self.extensions.is_multiple_of(256))
                 && self.started.elapsed() >= self.options.time_limit
             {
                 return Err(incomplete("VRPTW p-step time limit"));

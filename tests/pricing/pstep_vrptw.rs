@@ -272,13 +272,13 @@ fn vrptw_validates_resources_and_honors_limits() -> Result<()> {
         time_limit: std::time::Duration::ZERO,
         ..Default::default()
     };
-    assert!(instance.price_steps(&vec![0.0; 12], 1.0, &options).is_err());
+    assert!(instance.price_steps(&[0.0; 12], 1.0, &options).is_err());
     let options = PricingOptions {
         p: 2,
         max_labels_per_job: 1,
         ..Default::default()
     };
-    assert!(instance.price_steps(&vec![0.0; 12], 1.0, &options).is_err());
+    assert!(instance.price_steps(&[0.0; 12], 1.0, &options).is_err());
     #[cfg(feature = "cuda")]
     assert!(instance
         .price_steps(

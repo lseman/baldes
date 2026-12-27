@@ -312,7 +312,7 @@ impl Workspace {
                 for &p in &pieces {
                     self.tick()?;
                     // Require full interval coverage, not merely its midpoint.
-                    if p.lo <= lo && p.hi >= hi && best.map_or(true, |b| p.value(x) < b.value(x)) {
+                    if p.lo <= lo && p.hi >= hi && best.is_none_or(|b| p.value(x) < b.value(x)) {
                         best = Some(p);
                     }
                 }

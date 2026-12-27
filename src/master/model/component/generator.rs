@@ -160,7 +160,9 @@ fn disaggregate(
         while less(0., remaining) {
             let boundary = (index + 1) as f64;
             let slack = mass.abs().max(boundary.abs()) * 1e-6 + 1e-6;
-            if !(mass < boundary - slack) && mass - slack <= boundary {
+            if mass.partial_cmp(&(boundary - slack)) != Some(std::cmp::Ordering::Less)
+                && mass - slack <= boundary
+            {
                 bins.push(0.);
                 index += 1;
             }
@@ -463,7 +465,7 @@ impl ComponentClassGenerator {
                     };
                     if level < 0 {
                         splits.push(split);
-                    } else if best.as_ref().map_or(true, |previous| {
+                    } else if best.as_ref().is_none_or(|previous| {
                         let previous_priority =
                             self.coordinates[previous.bound.coordinate].priority;
                         !less(coordinate.priority, previous_priority)

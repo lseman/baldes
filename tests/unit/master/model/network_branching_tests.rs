@@ -221,15 +221,16 @@ fn sequential_tree_evaluation_carries_incidence_history_to_siblings() {
         initial_count
     );
     let advanced_history = search.mapped_history.incidence_history.clone().unwrap();
-    drop(search);
     let mut strong_options = options.clone();
-    let mut strong = crate::master::tree::StrongBranchingOptions::default();
-    strong.phases = vec![crate::master::tree::StrongPhase {
-        candidates: 1,
-        subtree_ratio: 0.,
-        reduced_cost_fixing: false,
+    let strong = crate::master::tree::StrongBranchingOptions {
+        phases: vec![crate::master::tree::StrongPhase {
+            candidates: 1,
+            subtree_ratio: 0.,
+            reduced_cost_fixing: false,
+            ..Default::default()
+        }],
         ..Default::default()
-    }];
+    };
     strong_options.branching_registry.strong_branching = Some(strong);
     let mut trial_history = model_strong::History::default();
     trial_history.incidence_history = Some(advanced_history);

@@ -834,7 +834,7 @@ fn joined_machine_reconstruction_preserves_consumptions_and_rejects_replaced_roo
         graph.add_arc(0, 1, 0.).unwrap();
         graph.add_arc(1, 2, 0.).unwrap();
         graph
-            .set_coupled_resources(&[CoupledResource::PairedFront { mode: mode }])
+            .set_coupled_resources(&[CoupledResource::PairedFront { mode }])
             .unwrap();
         let input = PreparedMachineArc {
             tail_limit: 2.,
@@ -996,7 +996,7 @@ fn constant_identity_suffixes_discard_positive_cycles_without_bounded_cache() {
             // The native scan returns a gap rather than rejecting a lower
             // ceiling; with its cost the cycled suffix never prunes direct.
             let penalty = kernel.dominance_penalty(&cycled, &direct, false);
-            assert!(penalty.map_or(true, |penalty| {
+            assert!(penalty.is_none_or(|penalty| {
                 cycled.resource_objective + penalty > direct.resource_objective
             }));
         }

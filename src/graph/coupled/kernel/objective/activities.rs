@@ -88,14 +88,11 @@ impl CoupledKernel {
         let mut values = Vec::new();
         let mut slopes = state.slope_relations.iter().zip(&self.slope_paired);
         for (resource, definition) in self.definitions.iter().enumerate() {
-            match definition {
-                CoupledResource::PairedFront { .. } => {
-                    let (label, prepared) = slopes.next().expect("prepared paired shape");
-                    if prepared.has_costs() {
-                        values.push((resource, prepared.selected_value(label, self.cost_scale)?));
-                    }
+            if let CoupledResource::PairedFront { .. } = definition {
+                let (label, prepared) = slopes.next().expect("prepared paired shape");
+                if prepared.has_costs() {
+                    values.push((resource, prepared.selected_value(label, self.cost_scale)?));
                 }
-                _ => {}
             }
         }
         Ok(values)

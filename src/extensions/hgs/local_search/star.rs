@@ -27,7 +27,6 @@ impl<'p> HGSLocalSearch<'p> {
             );
             let load_u = self.params.cli[self.nodes[u].cour as usize].demand;
             let cost_supp_u = (self.cost(prev, next) - self.cost(prev, u) - self.cost(u, next))
-                as f64
                 + self.penalty_excess_load(self.routes[r_u].load - load_u)
                 + self.penalty_time_windows(&route_u_tw)
                 - self.routes[r_u].penalty;
@@ -39,7 +38,6 @@ impl<'p> HGSLocalSearch<'p> {
                     &self.nodes[v_next].postfix_tw_data,
                 ]);
                 let cost_supp_v = (self.cost(v, u) + self.cost(u, v_next) - self.cost(v, v_next))
-                    as f64
                     + self.penalty_excess_load(self.routes[r_v].load + load_u)
                     + self.penalty_time_windows(&route_v_tw)
                     - self.routes[r_v].penalty;
@@ -240,7 +238,7 @@ impl<'p> HGSLocalSearch<'p> {
             cost += self.cost(inserted, position_next) + self.cost(prev, next)
                 - self.cost(position, position_next);
         }
-        cost as f64
+        cost
     }
 
     /// SWAP* (Vidal 2022): exchange a client of `r_u` with one of `r_v`,
@@ -313,12 +311,12 @@ impl<'p> HGSLocalSearch<'p> {
                     self.nodes[u].delta_removal + self.nodes[v].delta_removal
                 };
                 // Insertion costs are nonnegative bounds: skip hopeless pairs.
-                if focus.is_none() && delta_load_pen + delta_removal as f64 > 0. {
+                if focus.is_none() && delta_load_pen + delta_removal > 0. {
                     continue;
                 }
                 let (extra_v, position_u) = self.cheapest_insert_simult_removal(u, v, with_tw);
                 let (extra_u, position_v) = self.cheapest_insert_simult_removal(v, u, with_tw);
-                let mut move_cost = delta_load_pen + (delta_removal + extra_u + extra_v) as f64;
+                let mut move_cost = delta_load_pen + (delta_removal + extra_u + extra_v);
                 if focus.is_some() {
                     // New time-warp penalties cannot be negative. This bound
                     // remains valid for asymmetric, non-metric macro matrices.

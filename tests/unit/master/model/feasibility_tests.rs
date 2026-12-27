@@ -156,8 +156,10 @@ fn zero_objective_feasibility_prices_restore_scalar_coupled_and_static_costs() {
 #[test]
 fn mapped_total_route_count_tree_closes_infeasible_lower_child_with_and_without_trials() {
     for strong in [true, false] {
-        let mut controls = ModelTreeOptions::default();
-        controls.node = options();
+        let mut controls = ModelTreeOptions {
+            node: options(),
+            ..Default::default()
+        };
         controls.branching_registry.mapped_variables = vec![total()];
         controls.branching_registry.branching = NetworkBranchingPolicy::ResourceFirst;
         if !strong {

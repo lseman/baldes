@@ -275,7 +275,7 @@ pub(super) fn prepare<const D: usize>(
                 .state
                 .pricing_witness
                 .as_ref()
-                .map_or(true, |old| old.0 > witness.0)
+                .is_none_or(|old| old.0 > witness.0)
             {
                 child.state.pricing_witness = Some(witness);
             }

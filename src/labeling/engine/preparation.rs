@@ -91,7 +91,7 @@ impl<const D: usize> LabelingEngine<D> {
         }
         // The symmetry test reads only grid bounds, so build the backward grid
         // afterwards and only when the symmetric forward-only path is not taken.
-        let mut grid = BucketGraph::prepare(g, &controls.steps, controls.target_buckets, false)?;
+        let mut grid = BucketGraph::prepare(g, controls.steps, controls.target_buckets, false)?;
         if g.has_ranged_equality_sink() {
             controls.bidirectional = false;
         }

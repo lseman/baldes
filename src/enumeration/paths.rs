@@ -1,4 +1,18 @@
 //! Completed route storage and equivalence classes.
+type JoinContribution = (
+    Arc<()>,
+    Option<f64>,
+    Option<usize>,
+    Box<crate::graph::coupled::CoupledLabelState>,
+    Box<crate::graph::coupled::CoupledLabelState>,
+);
+
+type PathChecks = Vec<(Vec<usize>, bool)>;
+
+type PathValues = Vec<(Vec<usize>, f64)>;
+
+type ExportRow = Vec<(Arc<[usize]>, f64)>;
+
 use super::*;
 use std::{collections::HashMap, sync::Arc};
 // Native retained-path export uses this hash domain; dominance storage can
@@ -29,7 +43,7 @@ pub struct PathStorage {
     export_ranks: std::collections::HashMap<u32, usize>,
     // Preserve the native partition's actual insertion order. Reconstructing
     // it from surviving insertion times is not valid with tolerant ordering.
-    export_rows: Arc<Vec<Vec<(Arc<[usize]>, f64)>>>,
+    export_rows: Arc<Vec<ExportRow>>,
     // Only arc-preserving enumeration needs exact path deduplication.
     // Original costs stay fixed when inspection updates reduced costs.
     preserved_costs: Arc<HashMap<Arc<[usize]>, f64>>,
@@ -169,7 +183,7 @@ impl PathStorage {
     pub fn machine_contributions<const D: usize>(
         &self,
         g: &Graph<D>,
-    ) -> Result<Option<Vec<(Vec<usize>, f64)>>> {
+    ) -> Result<Option<PathValues>> {
         let Some(kernel) = g.coupled_kernel() else {
             return Ok(None);
         };
@@ -424,13 +438,7 @@ impl PathStorage {
     pub(super) fn insert_with_machine_contribution(
         &mut self,
         path: Path,
-        contribution: Option<(
-            Arc<()>,
-            Option<f64>,
-            Option<usize>,
-            Box<crate::graph::coupled::CoupledLabelState>,
-            Box<crate::graph::coupled::CoupledLabelState>,
-        )>,
+        contribution: Option<JoinContribution>,
     ) -> bool {
         let paired = contribution
             .as_ref()
@@ -469,7 +477,7 @@ impl PathStorage {
         g: &Graph<D>,
         cuts: &[LimitedInput],
         kpath: &[LimitedKPathInput],
-    ) -> Result<Option<Vec<(Vec<usize>, f64)>>> {
+    ) -> Result<Option<PathValues>> {
         self.machine_inspection_costs_until(g, cuts, kpath, None, false)
     }
 
@@ -480,7 +488,7 @@ impl PathStorage {
         kpath: &[LimitedKPathInput],
         timer: Option<(std::time::Instant, std::time::Duration)>,
         normalize_paired: bool,
-    ) -> Result<Option<Vec<(Vec<usize>, f64)>>> {
+    ) -> Result<Option<PathValues>> {
         let expired = || timer.is_some_and(|(start, limit)| start.elapsed() > limit);
         if expired() {
             return Err(crate::incomplete("enumeration time limit exceeded"));
@@ -546,7 +554,7 @@ impl PathStorage {
         g: &Graph<D>,
         cuts: &[LimitedInput],
         kpath: &[LimitedKPathInput],
-    ) -> Result<Option<Vec<(Vec<usize>, f64)>>> {
+    ) -> Result<Option<PathValues>> {
         let Some(mut paths) = self.machine_inspection_costs(g, cuts, kpath)? else {
             return Ok(None);
         };
@@ -568,7 +576,7 @@ impl PathStorage {
         cuts: &[LimitedInput],
         kpath: &[LimitedKPathInput],
         cutoff: f64,
-    ) -> Result<Option<Vec<(Vec<usize>, bool)>>> {
+    ) -> Result<Option<PathChecks>> {
         let Some(paths) = self.machine_inspection_costs(g, cuts, kpath)? else {
             return Ok(None);
         };
@@ -645,6 +653,10 @@ impl PathStorage {
         self.inspect_with_presence_until(g, cutoff, cuts, kpath, knapsack, presence, None)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Inspect one retained domain against independently borrowed cut and presence data"
+    )]
     pub(crate) fn inspect_with_presence_until<const D: usize>(
         &mut self,
         g: &Graph<D>,
@@ -722,7 +734,7 @@ impl PathStorage {
                         if expired() {
                             return Err(crate::incomplete("enumeration time limit exceeded"));
                         }
-                        q = extend_resources(g, &g.arcs[arc], &q, true)
+                        q = extend_resources(g, &g.arcs[arc], q, true)
                             .ok_or_else(|| invalid("enumerated knapsack resource infeasible"))?;
                     }
                     cost += knapsack.cost(&q);
@@ -891,7 +903,7 @@ impl PathStorage {
         resource_profile.push(q[..g.resources.len()].to_vec());
         for &id in &path.arcs {
             let a = &g.arcs[id];
-            q = extend_resources(g, a, &q, true)
+            q = extend_resources(g, a, q, true)
                 .ok_or_else(|| invalid("enumerated route is no longer resource feasible"))?;
             nodes.push(a.head as i32);
             resource_profile.push(q[..g.resources.len()].to_vec());

@@ -57,7 +57,7 @@ impl PairedFrontOperations {
                 // its value, unlike the ordinary point-evaluation helper.
                 while j < b.len() && b[j].1 < ax {
                     deadline()?;
-                    bv = bv + ((b[j].1 - bx) * b[j].0);
+                    bv += (b[j].1 - bx) * b[j].0;
                     bx = b[j].1;
                     j += 1;
                 }
@@ -65,7 +65,7 @@ impl PairedFrontOperations {
                     "machine minimum stream start lookup",
                 ))?;
                 if near(end, ax)? {
-                    bv = bv + ((end - bx) * slope);
+                    bv += (end - bx) * slope;
                     bx = end;
                     j += 1;
                     bv

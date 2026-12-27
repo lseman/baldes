@@ -17,8 +17,8 @@ fn reference(
                 let b = ((decreased[level][byte / 8] >> shift) & 255) as usize;
                 let x1 = tables[byte][a] * coefficient;
                 let x2 = coefficient * tables[byte][b];
-                gain = gain + x1;
-                gain = gain - x2;
+                gain += x1;
+                gain -= x2;
             }
         }
     }

@@ -23,7 +23,9 @@ impl Separation {
                 if *remaining == 0 {
                     break;
                 }
-                if tp.customers.test(j) || !(self.demands[j] > 1e-6) {
+                if tp.customers.test(j)
+                    || self.demands[j].partial_cmp(&1e-6) != Some(std::cmp::Ordering::Greater)
+                {
                     continue;
                 }
                 let mut added = 0.0;
@@ -33,7 +35,9 @@ impl Separation {
                     }
                 }
                 let flow = tp.cut_weight + added;
-                if !(2.0 - self.params.violation_tolerance > flow) {
+                if (2.0 - self.params.violation_tolerance).partial_cmp(&flow)
+                    != Some(std::cmp::Ordering::Greater)
+                {
                     continue;
                 }
                 tp.cut_weight = flow;

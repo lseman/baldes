@@ -132,8 +132,10 @@ fn registration_is_validated_even_with_zero_tree_budget() {
         (7, 99, 0),
         (7, 1, usize::MAX),
     ] {
-        let mut options = ModelTreeOptions::default();
-        options.node_limit = 0;
+        let mut options = ModelTreeOptions {
+            node_limit: 0,
+            ..Default::default()
+        };
         options.branching_registry.packing = Some(PackingBranching::new(
             1.,
             vec![NetworkPackingAssignment::new(

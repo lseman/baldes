@@ -25,7 +25,9 @@ pub(crate) struct CutInputSource {
 
 fn active(registry: &CutRegistry, index: usize, exact_duals: bool) -> bool {
     !registry.retired.contains(&index)
-        && !(registry.cuts[index].dual.abs() <= if exact_duals { 0. } else { 1e-6 })
+        && (registry.cuts[index].dual.abs())
+            .partial_cmp(&(if exact_duals { 0. } else { 1e-6 }))
+            .is_none_or(|order| order.is_gt())
 }
 
 fn price(registry: &CutRegistry, cut: &RankOneCut, exact_duals: bool) -> f64 {

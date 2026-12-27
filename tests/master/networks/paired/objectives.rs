@@ -400,8 +400,7 @@ fn paired_owner_rows_replay_recorded_selected_columns_without_a_source_control_p
                 .compile::<2>()
                 .unwrap();
             let error = model::solve(problem, Options::default())
-                .err()
-                .expect("owner callback must reject the propagated bound")
+                .expect_err("owner callback must reject the propagated bound")
                 .to_string();
             assert!(
                 error.contains("non-zero lower bounds on variables associated to arcs"),
@@ -491,8 +490,7 @@ fn paired_owner_bound_propagation_keeps_mixed_signed_rows_and_callback_tolerance
         let result = model::solve(problem, options);
         if rejected {
             let error = result
-                .err()
-                .expect("owner callback must reject the propagated bound")
+                .expect_err("owner callback must reject the propagated bound")
                 .to_string();
             assert!(
                 error.contains("non-zero lower bounds on variables associated to arcs"),

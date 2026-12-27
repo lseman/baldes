@@ -124,7 +124,7 @@ impl PreparedMachineArc {
                     .iter()
                     .all(|(a, b)| a.is_finite() && b.is_finite())
             })
-            && self.backward.as_ref().map_or(true, |backward| {
+            && self.backward.as_ref().is_none_or(|backward| {
                 [
                     backward.tail_lower,
                     backward.tail_upper,

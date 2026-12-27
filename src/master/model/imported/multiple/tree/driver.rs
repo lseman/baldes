@@ -434,7 +434,6 @@ where
         Stop::NodeLimit => TreeStatus::NodeLimit,
         _ => TreeStatus::Incomplete,
     });
-    drop(model);
     tree.pending = frontier
         .into_nodes()
         .into_iter()

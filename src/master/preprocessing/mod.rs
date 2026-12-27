@@ -168,10 +168,10 @@ pub fn propagate(
                 return Ok(report);
             }
             // Ignore changes below tolerance; never widen the input domain.
-            if next.lower > b.lower + tolerance || next.upper < b.upper - tolerance {
-                if next.lower <= next.upper {
-                    updates.push((v, next));
-                }
+            if (next.lower > b.lower + tolerance || next.upper < b.upper - tolerance)
+                && next.lower <= next.upper
+            {
+                updates.push((v, next));
             }
         }
         for (v, b) in updates {

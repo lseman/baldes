@@ -53,7 +53,7 @@ fn sweep(
         for ((last, memory), walk) in layer {
             for &(j, weight) in &outgoing[last] {
                 *work = work.checked_sub(1)?;
-                if *work % 1024 == 0 && Instant::now() >= deadline {
+                if (*work).is_multiple_of(1024) && Instant::now() >= deadline {
                     return None;
                 }
                 let cost = add_down(walk.cost, weight)?;

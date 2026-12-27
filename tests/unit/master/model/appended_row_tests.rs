@@ -8,10 +8,12 @@ fn point() -> (Output<2>, Options) {
     .unwrap()
     .problem::<2>()
     .unwrap();
-    let mut options = Options::default();
-    options.enumeration = None;
-    options.gap_enumeration = false;
-    options.reduced_cost_fixing = false;
+    let options = Options {
+        enumeration: None,
+        gap_enumeration: false,
+        reduced_cost_fixing: false,
+        ..Default::default()
+    };
     (solve(problem, options.clone()).unwrap(), options)
 }
 

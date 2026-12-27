@@ -78,7 +78,7 @@ fn component_class_prices_future_columns_and_replays_fixed_and_enumerated_routes
     duals[offset + 1] = 4.;
     let bound =
         bounds::certificate(&solved.snapshot.state, &solved.snapshot.master, &duals).unwrap();
-    assert!(bound >= 5. - 1e-7 && bound <= 5., "{bound}");
+    assert!((5. - 1e-7..=5.).contains(&bound), "{bound}");
     let tag = solved
         .routes
         .iter()
@@ -120,8 +120,10 @@ fn explicit_component_generator_branches_on_class_quantity() {
         proposal.restriction,
         model_strong::Restriction::Component(_)
     ));
-    let mut tree = ModelTreeOptions::default();
-    tree.node = options;
+    let mut tree = ModelTreeOptions {
+        node: options,
+        ..Default::default()
+    };
     tree.branching_registry.branching = NetworkBranchingPolicy::Phased;
     tree.branching_registry.component_classes = vec![class];
     let solved = root.snapshot.solve_tree(tree).unwrap();

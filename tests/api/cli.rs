@@ -370,13 +370,12 @@ fn fenchel_cli_separates_and_rejects_noninteger_demands() {
     );
     let last = log
         .lines()
-        .filter(|line| {
+        .rfind(|line| {
             line.split_whitespace()
                 .next()
                 .and_then(|s| s.parse::<usize>().ok())
                 .is_some()
         })
-        .last()
         .unwrap();
     let fields: Vec<_> = last.split_whitespace().collect();
     assert_eq!(

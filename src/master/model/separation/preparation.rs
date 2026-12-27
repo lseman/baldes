@@ -21,11 +21,11 @@ pub(super) fn partition_rows<const D: usize>(
         row_of[arc.head] = Some(row);
     }
     let mut customers: Vec<(usize, usize)> = vec![];
-    for v in 0..g.vertices.len() {
+    for (v, &row) in row_of[..g.vertices.len()].iter().enumerate() {
         if v == g.source || v == g.sink {
             continue;
         }
-        let row = row_of[v]?;
+        let row = row?;
         let r = rows.get(row)?;
         if r.sense != RowSense::Equal || r.rhs != 1. {
             return None;

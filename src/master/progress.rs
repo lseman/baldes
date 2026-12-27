@@ -141,7 +141,7 @@ impl ProgressLog {
         if let Some(interval) = self.interval {
             self.cuts = cuts;
             self.update_bucket_steps(bucket_steps);
-            if iteration.iteration == 1 || iteration.iteration % interval == 0 {
+            if iteration.iteration == 1 || iteration.iteration.is_multiple_of(interval) {
                 self.print_row(row(
                     iteration,
                     bound,

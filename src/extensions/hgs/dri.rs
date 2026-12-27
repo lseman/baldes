@@ -64,11 +64,8 @@ fn cluster(
     deadline: Instant,
 ) -> Result<Clustering, String> {
     let n = instance.customers.len() - 1;
-    let k = n / limit + usize::from(n % limit != 0);
-    if (n + 1)
-        .checked_mul(k)
-        .map_or(true, |size| size > 50_000_000)
-    {
+    let k = n.div_ceil(limit);
+    if (n + 1).checked_mul(k).is_none_or(|size| size > 50_000_000) {
         return Err("DRI membership matrix is too large; increase --subproblem-customers".into());
     }
     let mut medoids = vec![1];
@@ -413,7 +410,7 @@ pub fn run_dri(
     }
     if !failed {
         if let Ok(cost) = validate_plan(instance, &routes) {
-            if best.as_ref().map_or(true, |(c, _)| cost < *c - 1e-7) {
+            if best.as_ref().is_none_or(|(c, _)| cost < *c - 1e-7) {
                 best = Some((cost, routes.clone()));
             }
         }
@@ -421,7 +418,7 @@ pub fn run_dri(
         // vehicles; route elimination can restore feasibility before merging.
         improve(instance, &clusters, &mut routes, options, deadline);
         if let Ok(cost) = validate_plan(instance, &routes) {
-            if best.as_ref().map_or(true, |(c, _)| cost < *c - 1e-7) {
+            if best.as_ref().is_none_or(|(c, _)| cost < *c - 1e-7) {
                 best = Some((cost, routes));
             }
         }

@@ -91,8 +91,10 @@ fn master_only_integer_policy_tree_and_mip_share_the_complete_domain() {
         )
         .unwrap();
         optimal(&root, 0.5);
-        let mut integer_policy = model::PreprocessingOptions::default();
-        integer_policy.integer_domains = true;
+        let integer_policy = model::PreprocessingOptions {
+            integer_domains: true,
+            ..Default::default()
+        };
         let integral = root
             .snapshot
             .preprocess_with_options(&integer_policy)

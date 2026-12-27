@@ -639,8 +639,7 @@ fn vertex_cut_rows_reject_static_and_resource_activity_contributions() {
         entries: vec![(0, 1.)],
     };
     let error = solve_with_master_variables(problem.clone(), vec![variable], options.clone())
-        .err()
-        .expect("a static contribution changes the covered row");
+        .expect_err("a static contribution changes the covered row");
     assert!(
         error.to_string().contains("non-vertex contributions"),
         "{error}"
@@ -687,8 +686,7 @@ fn vertex_cut_rows_reject_static_and_resource_activity_contributions() {
             coefficient: 1.,
         });
     let error = super::super::solve(activity_problem, options)
-        .err()
-        .expect("resource activity changes the covered row");
+        .expect_err("resource activity changes the covered row");
     assert!(
         error.to_string().contains("non-vertex contributions"),
         "{error}"
@@ -777,7 +775,6 @@ pub(crate) fn mixed_arc_problem_and_config(
                 elem_sets: sets.clone(),
                 packing_sets: sets.clone(),
                 covering_sets: sets,
-                ..Default::default()
             });
         }
         let arc_entries = capture[entry_key]
@@ -1345,8 +1342,7 @@ fn explicit_arc_incidence_requires_exact_unit_master_rows() {
     mismatched.graphs[0].arcs[0].packing_sets.clear();
     options.separation.rank_one_incidence = Some(mismatched);
     let error = super::super::solve(problem.clone(), options.clone())
-        .err()
-        .expect("incomplete incidence must be rejected");
+        .expect_err("incomplete incidence must be rejected");
     assert!(
         error.to_string().contains("differs from master rows"),
         "{error}"
@@ -1356,8 +1352,7 @@ fn explicit_arc_incidence_requires_exact_unit_master_rows() {
     let mut fractional = problem.clone();
     fractional.networks[0].arc_entries[0][0].1 = 0.5;
     let error = super::super::solve(fractional, options.clone())
-        .err()
-        .expect("fractional set incidence must be rejected");
+        .expect_err("fractional set incidence must be rejected");
     assert!(
         error.to_string().contains("master row arc coefficients"),
         "{error}"
@@ -1374,8 +1369,7 @@ fn explicit_arc_incidence_requires_exact_unit_master_rows() {
         entries: vec![(0, 1.)],
     };
     let error = solve_with_master_variables(problem, vec![variable], options)
-        .err()
-        .expect("independent contributions must be rejected");
+        .expect_err("independent contributions must be rejected");
     assert!(
         error.to_string().contains("exclusive unit equality rows"),
         "{error}"

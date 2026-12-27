@@ -1,4 +1,6 @@
 //! Construction and row insertion for restricted masters of any model.
+type OwnedRow = (RowSense, f64, Vec<(usize, f64)>);
+
 use super::{
     clp::{ClpMaster, ClpOptions, MasterSolver},
     LpMaster, RowSense,
@@ -109,7 +111,7 @@ pub(crate) fn build(rows: &[Row], quantities: &[Window], backend: &Backend) -> R
 /// the master has the same prefix; check that before touching its matrix.
 pub(crate) struct PendingRows {
     base: usize,
-    rows: Vec<(RowSense, f64, Vec<(usize, f64)>)>,
+    rows: Vec<OwnedRow>,
 }
 impl PendingRows {
     pub fn new(base: usize) -> Self {

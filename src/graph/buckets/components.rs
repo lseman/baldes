@@ -1,3 +1,5 @@
+type ComponentOrder = (Vec<BucketId>, Vec<usize>, Vec<Vec<usize>>);
+
 use super::*;
 
 impl BucketGraph {
@@ -5,7 +7,7 @@ impl BucketGraph {
         &self,
         g: &Graph<D>,
         forward: bool,
-    ) -> Result<(Vec<BucketId>, Vec<usize>, Vec<Vec<usize>>)> {
+    ) -> Result<ComponentOrder> {
         let d = self.direction(forward);
         let mut ids = vec![];
         let mut offsets = vec![];

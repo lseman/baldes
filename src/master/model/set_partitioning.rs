@@ -13,9 +13,9 @@ impl<const D: usize> Problem<D> {
         }
         let mut row_of = vec![None; graph.vertices.len()];
         let mut rows = vec![];
-        for v in 0..graph.vertices.len() {
+        for (v, row) in row_of[..graph.vertices.len()].iter_mut().enumerate() {
             if v != graph.source && v != graph.sink {
-                row_of[v] = Some(rows.len());
+                *row = Some(rows.len());
                 rows.push(Row {
                     sense: RowSense::Equal,
                     rhs: 1.,

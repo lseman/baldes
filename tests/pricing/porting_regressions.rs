@@ -59,6 +59,10 @@ fn assert_costs(actual: &BTreeMap<Vec<i32>, f64>, expected: &BTreeMap<Vec<i32>, 
 // Exhaustive elementary paths: no buckets, dominance, completion bounds or
 // production coefficient routines. The optional cut charges a support once.
 fn exhaustive(g: &Graph<2>, cut: bool, threshold: f64) -> BTreeMap<Vec<i32>, f64> {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Pass the recursive search state explicitly"
+    )]
     fn walk(
         g: &Graph<2>,
         v: usize,
@@ -88,10 +92,10 @@ fn exhaustive(g: &Graph<2>, cut: bool, threshold: f64) -> BTreeMap<Vec<i32>, f64
             }
             let mut next = q.clone();
             let mut feasible = true;
-            for r in 0..g.resources.len() {
+            for (r, value) in next[..g.resources.len()].iter_mut().enumerate() {
                 let bounds = arc.bounds[r].unwrap_or(g.vertices[arc.head].bounds[r]);
-                next[r] = (next[r] + arc.consumption[r]).max(bounds.lower);
-                feasible &= next[r] <= bounds.upper;
+                *value = (*value + arc.consumption[r]).max(bounds.lower);
+                feasible &= *value <= bounds.upper;
             }
             if !feasible {
                 continue;
@@ -391,7 +395,6 @@ fn rank_one_memory_handles_sets_absent_from_one_graph() {
                     elem_sets: sets.clone(),
                     packing_sets: sets.clone(),
                     covering_sets: sets,
-                    ..Default::default()
                 }
             })
             .collect(),
@@ -613,7 +616,6 @@ fn rank_one_memory_matches_two_graph_reference_captures() {
                     elem_sets: sets,
                     packing_sets: present.clone(),
                     covering_sets: if covering { present } else { vec![] },
-                    ..Default::default()
                 }
             })
             .collect(),
@@ -819,7 +821,6 @@ fn mixed_arc_and_vertex_set_memory_matches_two_graph_reference_captures() {
                     elem_sets: sets.clone(),
                     packing_sets: sets.clone(),
                     covering_sets: sets,
-                    ..Default::default()
                 }
             })
             .collect(),
@@ -1149,7 +1150,8 @@ fn arc_set_branch_labels_match_native_route_decisions() {
             )
             .unwrap();
             engine.branching =
-                RyanFosterResources::prepare_arc_sets(&graph, &[], &[branch.clone()]).unwrap();
+                RyanFosterResources::prepare_arc_sets(&graph, &[], std::slice::from_ref(&branch))
+                    .unwrap();
             let result = engine.solve(&graph, &baldes::Controls::default()).unwrap();
             assert_eq!(
                 !result.columns.is_empty(),
@@ -1595,7 +1597,6 @@ fn check_mixed_incidence_separation_capture(capture: &str) {
                     elem_sets: elem,
                     packing_sets: packing,
                     covering_sets: covering,
-                    ..Default::default()
                 }
             })
             .collect(),
@@ -2523,7 +2524,6 @@ fn check_two_graph_coefficient_captures(
                 } else {
                     vec![]
                 },
-                ..Default::default()
             })
             .collect(),
         ..Default::default()
@@ -2809,7 +2809,6 @@ fn check_mixed_incidence_coefficient_captures(capture: &str, expected_count: usi
                     elem_sets: sets.clone(),
                     packing_sets: sets.clone(),
                     covering_sets: sets,
-                    ..Default::default()
                 }
             })
             .collect(),

@@ -19,17 +19,12 @@ pub const MY_EPSILON: f64 = 1e-5;
 pub const HORIZON: f64 = 1_000_000_000.;
 
 /// Problem type identifier.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ProblemType {
+    #[default]
     Vrptw, // Vehicle Routing Problem with Time Windows
-    Evrp,  // Electric Vehicle Routing Problem
-    Cvrp,  // Capacitated Vehicle Routing Problem
-}
-
-impl Default for ProblemType {
-    fn default() -> Self {
-        Self::Vrptw
-    }
+    Evrp, // Electric Vehicle Routing Problem
+    Cvrp, // Capacitated Vehicle Routing Problem
 }
 
 /// A single time window.

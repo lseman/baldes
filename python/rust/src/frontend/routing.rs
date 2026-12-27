@@ -166,8 +166,10 @@ pub(super) fn solve_routing(
     if log_interval == 0 {
         return Err(PyValueError::new_err("log_interval must be positive"));
     }
-    let mut options = model::Options::default();
-    options.master_threads = master_threads;
+    let mut options = model::Options {
+        master_threads,
+        ..Default::default()
+    };
     options.cg.bound_mode =
         cg::BoundMode::parse(bound_mode).map_err(|e| PyValueError::new_err(e.to_string()))?;
     options.cg.log_interval = verbose.then_some(log_interval);

@@ -49,11 +49,13 @@ fn dense_symbolic_suffix_matches_explicit_elimination_patterns() {
                 for boundary in [0, n / 2, n] {
                     let symbolic = Symbolic::analyze(&a, order.clone(), boundary);
                     for front in &symbolic.fronts {
-                        for j in front.lo..front.end {
+                        for (j, expected_value) in
+                            expected[..front.end].iter().enumerate().skip(front.lo)
+                        {
                             let actual: Vec<_> = (j + 1..front.end)
                                 .chain(front.updates.iter().copied())
                                 .collect();
-                            assert_eq!(actual, expected[j], "n={n} topology={topology} reverse={reverse} boundary={boundary} column={j}");
+                            assert_eq!(&actual, expected_value, "n={n} topology={topology} reverse={reverse} boundary={boundary} column={j}");
                         }
                     }
                 }
@@ -163,7 +165,7 @@ fn minimum_degree_matches_explicit_elimination() {
                     graph[j].insert(i);
                 }
             }
-            let mut packed = vec![vec![0u64; (n + 63) / 64]; n];
+            let mut packed = vec![vec![0u64; n.div_ceil(64)]; n];
             for (i, row) in graph.iter().enumerate() {
                 for &j in row {
                     packed[i][j / 64] |= 1 << (j % 64);

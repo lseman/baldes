@@ -352,8 +352,10 @@ fn vertex_budget_option_reaches_default_separator_and_rejects_negative_limits() 
     options.set("BALDESrankOneCutsMaxNumRows", 3.).unwrap();
     options.set("BALDESrankOneCutsLSnumIterations", 0.).unwrap();
     options.set("BALDESrankOneCutsMaxPerVertex", 1.).unwrap();
-    let mut registry = CutRegistry::default();
-    registry.separation_phase = 3;
+    let mut registry = CutRegistry {
+        separation_phase: 3,
+        ..Default::default()
+    };
     assert_eq!(
         registry
             .separate_default(&graph, &options, &[1, 2, 3], &columns)

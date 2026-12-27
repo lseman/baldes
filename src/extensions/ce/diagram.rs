@@ -62,7 +62,7 @@ impl Diagram {
         }
         if n.checked_mul(n)
             .and_then(|v| v.checked_add(2))
-            .map_or(true, |v| v > options.max_nodes)
+            .is_none_or(|v| v > options.max_nodes)
         {
             return Err(incomplete("column elimination initial node limit reached"));
         }

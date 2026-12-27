@@ -204,8 +204,8 @@ impl CapacitySeparator {
                 cut.kind = CapacityKind::Complement;
                 let size = cut.customers.len() as i32;
                 if size > positive / 2 {
-                    for v in 1..=n {
-                        if demands[v] > 1e-6 && cut.customers.binary_search(&v).is_err() {
+                    for (v, &demand) in demands[..=n].iter().enumerate().skip(1) {
+                        if demand > 1e-6 && cut.customers.binary_search(&v).is_err() {
                             cut.other.push(v);
                         }
                     }

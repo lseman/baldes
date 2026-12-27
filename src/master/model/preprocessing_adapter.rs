@@ -270,7 +270,7 @@ impl<const D: usize> NodeSnapshot<D> {
             &mut node.master,
             &mut node.state,
             &previous_bounds,
-            &mut vec![],
+            &mut [],
             Some(&mut node.warm),
         )?;
         if options.enabled {

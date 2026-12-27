@@ -1224,7 +1224,6 @@ fn imported_priced_collection_switches_phases_and_resumes_at_the_current_domain(
         assert_eq!(done.status, ImportStatus::Complete);
         assert_eq!(done.batches, 1);
         assert_eq!(done.added_columns, 1);
-        drop(source);
         assert_eq!(
             seen,
             vec![ImportPricingKind::Feasibility, ImportPricingKind::Objective]

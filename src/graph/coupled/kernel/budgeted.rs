@@ -107,7 +107,7 @@ impl PreparedBudgeted {
                 Kind::Time { initial } if forward => initial,
                 Kind::Time { .. } => f64::INFINITY,
             };
-            values.extend(std::iter::repeat(value).take(p.budget + 1));
+            values.extend(std::iter::repeat_n(value, p.budget + 1));
         }
         values
     }

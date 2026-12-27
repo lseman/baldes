@@ -184,7 +184,7 @@ fn shortest<const D: usize>(
             }
             if let Some(value) = previous[tail] {
                 let candidate = add(value, weight)?;
-                if next[head].map_or(true, |old| candidate < old) {
+                if next[head].is_none_or(|old| candidate < old) {
                     next[head] = Some(candidate);
                     changed = true;
                 }

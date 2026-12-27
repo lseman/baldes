@@ -37,14 +37,16 @@ fn initial_incumbent_keeps_the_replayed_cost_within_the_claim_tolerance() {
     let mut route = root.routes[0].clone();
     route.route.original_cost = 99.;
     route.route.cost = -3.;
-    let mut options = tree_adapter::ModelTreeOptions::default();
-    options.initial_solution = Some((
-        1. - 1e-8,
-        vec![FixedRoute {
-            route,
-            quantity: 1.,
-        }],
-    ));
+    let options = tree_adapter::ModelTreeOptions {
+        initial_solution: Some((
+            1. - 1e-8,
+            vec![FixedRoute {
+                route,
+                quantity: 1.,
+            }],
+        )),
+        ..Default::default()
+    };
     let output = root.snapshot.solve_tree(options).unwrap();
     assert_eq!(output.incumbent, 1.);
     assert_eq!(output.routes[0].route.route.cost, 1.);

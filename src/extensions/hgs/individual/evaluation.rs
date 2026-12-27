@@ -100,10 +100,10 @@ impl<'p> Individual<'p> {
         }
 
         // Calculate penalized cost.
-        cost_sol.penalized_cost = cost_sol.distance as f64
+        cost_sol.penalized_cost = cost_sol.distance
             + cost_sol.capacity_excess as f64 * self.params.penalty_capacity.get()
-            + cost_sol.time_warp as f64 * self.params.penalty_time_warp.get()
-            + cost_sol.wait_time as f64 * self.params.penalty_wait_time;
+            + cost_sol.time_warp * self.params.penalty_time_warp.get()
+            + cost_sol.wait_time * self.params.penalty_wait_time;
 
         cost_sol.is_feasible = cost_sol.capacity_excess == 0 && cost_sol.time_warp <= MY_EPSILON;
 
@@ -137,21 +137,21 @@ impl<'p> Individual<'p> {
 
     /// Returns true if the given route is time-window feasible.
     pub fn is_time_window_feasible(&self, route: &[usize]) -> bool {
-        let mut arrival_time = self.params.cli[0].earliest_arrival as f64;
+        let mut arrival_time = self.params.cli[0].earliest_arrival;
 
         for &current_customer in route {
-            let travel_time = self.params.time_cost.get(0, current_customer) as f64;
+            let travel_time = self.params.time_cost.get(0, current_customer);
             arrival_time += travel_time;
 
-            if arrival_time > self.params.cli[current_customer].latest_arrival as f64 {
+            if arrival_time > self.params.cli[current_customer].latest_arrival {
                 return false;
             }
 
-            if arrival_time < self.params.cli[current_customer].earliest_arrival as f64 {
-                arrival_time = self.params.cli[current_customer].earliest_arrival as f64;
+            if arrival_time < self.params.cli[current_customer].earliest_arrival {
+                arrival_time = self.params.cli[current_customer].earliest_arrival;
             }
 
-            arrival_time += self.params.cli[current_customer].service_duration as f64;
+            arrival_time += self.params.cli[current_customer].service_duration;
         }
 
         true
@@ -160,22 +160,22 @@ impl<'p> Individual<'p> {
     /// Update arrival times for a route.
     pub fn update_arrival_times(&self, route: &[usize]) -> Vec<f64> {
         let mut arrival_times = Vec::with_capacity(route.len());
-        let mut arrival_time = self.params.cli[0].earliest_arrival as f64;
+        let mut arrival_time = self.params.cli[0].earliest_arrival;
 
         for (i, &current_customer) in route.iter().enumerate() {
             let travel_time = if i == 0 {
-                self.params.time_cost.get(0, current_customer) as f64
+                self.params.time_cost.get(0, current_customer)
             } else {
-                self.params.time_cost.get(route[i - 1], current_customer) as f64
+                self.params.time_cost.get(route[i - 1], current_customer)
             };
             arrival_time += travel_time;
 
-            if arrival_time < self.params.cli[current_customer].earliest_arrival as f64 {
-                arrival_time = self.params.cli[current_customer].earliest_arrival as f64;
+            if arrival_time < self.params.cli[current_customer].earliest_arrival {
+                arrival_time = self.params.cli[current_customer].earliest_arrival;
             }
 
             arrival_times.push(arrival_time);
-            arrival_time += self.params.cli[current_customer].service_duration as f64;
+            arrival_time += self.params.cli[current_customer].service_duration;
         }
 
         arrival_times

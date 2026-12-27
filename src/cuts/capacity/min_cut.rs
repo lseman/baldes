@@ -45,7 +45,7 @@ impl Separation {
         let include = |node: i32, candidate: &mut FracCandidate, cut: &mut Candidate| {
             candidate.field_08 += 1;
             let vertex = nodes[node as usize];
-            candidate.field_10 = g.demands[vertex] + candidate.field_10;
+            candidate.field_10 += g.demands[vertex];
             candidate.nodes.push(node);
             candidate.subset.set(node as usize);
             for &m in &g.groups[vertex] {

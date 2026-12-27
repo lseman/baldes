@@ -69,7 +69,7 @@ pub(crate) fn minimum_degree(mut graph: Vec<BTreeSet<usize>>) -> Vec<usize> {
 // matrices and factors remain sparse. Bound this workspace to 32 MiB.
 fn column_order(rows: &[Vec<usize>], n: usize) -> Vec<usize> {
     if (64..=16_384).contains(&n) && rows.iter().any(|r| r.len() >= n / 8) {
-        let words = (n + 63) / 64;
+        let words = n.div_ceil(64);
         let mut graph = vec![vec![0u64; words]; n];
         let mut mask = vec![0u64; words];
         for row in rows {
@@ -474,9 +474,8 @@ impl Symbolic {
                 update.extend_from_slice(&f[start..start + i + 1]);
             }
             schur[s] = Some(update);
-            for i in front.lo..front.end {
-                local[i] = usize::MAX;
-            }
+            local[front.lo..front.end].fill(usize::MAX);
+
             for &i in &front.updates {
                 local[i] = usize::MAX;
             }

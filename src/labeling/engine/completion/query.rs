@@ -77,8 +77,8 @@ impl<const D: usize> Context<'_, D> {
         }
         let opposite = self.consumption_joins || !forward;
         if self.consumption_joins && forward {
-            for r in 0..self.grid.dimensions {
-                q[r] = self.grid.upper[vertex][r] + self.grid.lower[vertex][r] - q[r];
+            for (r, resource) in q[..self.grid.dimensions].iter_mut().enumerate() {
+                *resource = self.grid.upper[vertex][r] + self.grid.lower[vertex][r] - *resource;
             }
         }
         if q.iter().take(self.grid.dimensions).any(|x| !x.is_finite()) {
@@ -190,7 +190,7 @@ impl<const D: usize> Context<'_, D> {
                     };
                     let candidate_bound = completion_sum(scan_key, candidate_key);
                     if if paired_sum {
-                        !(candidate_bound < threshold)
+                        candidate_bound.partial_cmp(&threshold) != Some(std::cmp::Ordering::Less)
                     } else {
                         candidate_bound >= threshold
                     } {

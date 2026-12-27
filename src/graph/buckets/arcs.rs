@@ -92,13 +92,13 @@ impl BucketGraph {
     ) -> Option<[f64; 2]> {
         let a = &g.arcs[physical];
         let tail = self.internal[a.tail];
-        for r in 0..self.dimensions {
+        for (r, resource) in q[..self.dimensions].iter_mut().enumerate() {
             if let Some((axis, value)) = replacement {
                 if axis == r {
                     if !value.is_finite() {
                         return None;
                     }
-                    q[r] = value;
+                    *resource = value;
                     continue;
                 }
             }
@@ -108,32 +108,32 @@ impl BucketGraph {
                 .is_some_and(|&slot| g.resource_has_time_windows(slot))
             {
                 let slot = self.resource_slots[r];
-                q[r] = crate::labeling::extend_resource(g, a, slot, q[r], forward)?;
+                *resource = crate::labeling::extend_resource(g, a, slot, *resource, forward)?;
                 if !forward && self.tightened_arrival_upper && a.tail != g.source {
-                    q[r] = q[r].min(self.upper[tail][r]);
+                    *resource = resource.min(self.upper[tail][r]);
                 }
                 continue;
             }
             if forward {
-                q[r] += self.consumption[physical][r];
-                if q[r] < self.arc_lower[physical][r] {
-                    q[r] = self.arc_lower[physical][r];
+                *resource += self.consumption[physical][r];
+                if *resource < self.arc_lower[physical][r] {
+                    *resource = self.arc_lower[physical][r];
                 }
-                if q[r] > self.arc_upper[physical][r] {
+                if *resource > self.arc_upper[physical][r] {
                     return None;
                 }
             } else {
-                if q[r] > self.arc_upper[physical][r] {
-                    q[r] = self.arc_upper[physical][r];
+                if *resource > self.arc_upper[physical][r] {
+                    *resource = self.arc_upper[physical][r];
                 }
-                if q[r] < self.arc_lower[physical][r] {
+                if *resource < self.arc_lower[physical][r] {
                     return None;
                 }
-                q[r] -= self.consumption[physical][r];
-                if q[r] > self.upper[tail][r] {
-                    q[r] = self.upper[tail][r];
+                *resource -= self.consumption[physical][r];
+                if *resource > self.upper[tail][r] {
+                    *resource = self.upper[tail][r];
                 }
-                if q[r] < self.lower[tail][r] {
+                if *resource < self.lower[tail][r] {
                     return None;
                 }
             }
@@ -158,12 +158,12 @@ impl BucketGraph {
         }
         let mut q = d.corners[a.from.vertex][a.from.bucket];
         if let Some(jump) = a.jump {
-            for r in 0..self.dimensions {
+            for (r, resource) in q[..self.dimensions].iter_mut().enumerate() {
                 let x = d.corners[a.from.vertex][jump][r];
                 if forward {
-                    q[r] = q[r].max(x);
+                    *resource = resource.max(x);
                 } else {
-                    q[r] = q[r].min(x);
+                    *resource = resource.min(x);
                 }
             }
         }
@@ -254,11 +254,13 @@ impl BucketGraph {
                 points.push(q);
                 if forward {
                     q[0] += self.step[0];
-                    if !(up[0] + 1e-6 > q[0]) {
+                    if (up[0] + 1e-6).partial_cmp(&q[0]) != Some(std::cmp::Ordering::Greater) {
                         q[0] = lo[0];
                         if self.dimensions == 2 {
                             q[1] += self.step[1];
-                            if !(up[1] + 1e-6 > q[1]) {
+                            if (up[1] + 1e-6).partial_cmp(&q[1])
+                                != Some(std::cmp::Ordering::Greater)
+                            {
                                 q[1] = lo[1];
                             }
                         }

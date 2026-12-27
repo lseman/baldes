@@ -197,12 +197,12 @@ impl PreparedTransitions {
                         } => Some(NumericOperation::BaseMap {
                             slot: slots[r].unwrap(),
                             bounds: *bounds,
-                            function: std::sync::Arc::new(functions[arc].clone().into()),
+                            function: std::sync::Arc::new(functions[arc].clone()),
                         }),
                         CoupledResource::EncodedPiecewiseLinearCost { parent, functions } => {
                             Some(NumericOperation::StateCost {
                                 parent: slots[*parent].unwrap(),
-                                function: std::sync::Arc::new(functions[arc].clone().into()),
+                                function: std::sync::Arc::new(functions[arc].clone()),
                             })
                         }
                         CoupledResource::CumulativeCost {
@@ -240,7 +240,7 @@ impl PreparedTransitions {
                             slot: slots[r].unwrap(),
                             parent: slots[*parent].unwrap(),
                             bounds: *bounds,
-                            function: std::sync::Arc::new(functions[arc].clone().into()),
+                            function: std::sync::Arc::new(functions[arc].clone()),
                         }),
                         CoupledResource::Dependent {
                             parent,

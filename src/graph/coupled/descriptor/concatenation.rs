@@ -258,6 +258,10 @@ fn near(a: f64, b: f64) -> Result<bool, FrontierUnknown> {
 impl PairedFrontOperations {
     /// Port the paired enumeration-label wrapper through its resource check.
     /// The returned cost is before the separate set-based cut callback.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn machine_join_enumeration_labels(
         forward: &PreparedSlopeFunction,
         backward: &PreparedSlopeFunction,
@@ -364,6 +368,10 @@ impl PairedFrontOperations {
         }
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Share the join implementation between checked and unchecked entry points"
+    )]
     fn machine_concatenation_impl(
         forward: &PreparedSlopeFunction,
         backward: &PreparedSlopeFunction,
@@ -487,19 +495,19 @@ impl PairedFrontOperations {
                 if near(ae, be)? {
                     // Each near endpoint uses its own span, then the forward
                     // coordinate becomes the common anchor for the next step.
-                    bv = bv + sb * (be - previous);
-                    av = av + sa * (ae - previous);
+                    bv += sb * (be - previous);
+                    av += sa * (ae - previous);
                     coordinate = ae;
                     i += 1;
                     j += 1;
                 } else if be <= ae {
-                    bv = bv + sb * (be - previous);
-                    av = av + sa * (be - previous);
+                    bv += sb * (be - previous);
+                    av += sa * (be - previous);
                     coordinate = be;
                     j += 1;
                 } else {
-                    av = av + sa * (ae - previous);
-                    bv = bv + sb * (ae - previous);
+                    av += sa * (ae - previous);
+                    bv += sb * (ae - previous);
                     coordinate = ae;
                     i += 1;
                 }
@@ -543,8 +551,8 @@ impl PairedFrontOperations {
                 let &(sb, _) = b.get(j).ok_or(FrontierUnknown::Unsupported(
                     "machine concatenation exhausted backward stream",
                 ))?;
-                av = av + (upper - a[i - 1].1) * sa;
-                bv = bv + (upper - b[j - 1].1) * sb;
+                av += (upper - a[i - 1].1) * sa;
+                bv += (upper - b[j - 1].1) * sb;
                 if allowed(av, bv)? {
                     compatible = true;
                     if mode == 4 {
@@ -760,6 +768,10 @@ impl PairedFrontOperations {
 
     /// Reconstruct with the native recorder's diagnostic level. A level above
     /// one enables its final consistency check for a nonempty suffix.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn machine_reconstruct_joined_path_with_debug(
         forward: &MachinePathHistory,
         backward: &MachinePathHistory,

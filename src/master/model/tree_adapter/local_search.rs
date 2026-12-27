@@ -208,7 +208,7 @@ fn merge(total: &mut diving::Dive, next: diving::Dive, best: &mut Option<Integer
         }
     }
     if let Some(witness) = next.incumbent {
-        if best.as_ref().map_or(true, |old| witness.0 < old.0) {
+        if best.as_ref().is_none_or(|old| witness.0 < old.0) {
             *best = Some(witness.clone());
             total.incumbent = Some(witness);
         }

@@ -91,7 +91,7 @@ pub fn repair_plan(instance: &Instance, routes: &mut Vec<Vec<usize>>, deadline: 
                         if gain > 1e-9 {
                             let score = (c - current_cost) / gain;
                             if score.is_finite()
-                                && best.as_ref().map_or(true, |(old, _)| score < *old)
+                                && best.as_ref().is_none_or(|(old, _)| score < *old)
                             {
                                 best = Some((score, candidate));
                             }
@@ -106,7 +106,7 @@ pub fn repair_plan(instance: &Instance, routes: &mut Vec<Vec<usize>>, deadline: 
                             if gain > 1e-9 {
                                 let score = (c - current_cost) / gain;
                                 if score.is_finite()
-                                    && best.as_ref().map_or(true, |(old, _)| score < *old)
+                                    && best.as_ref().is_none_or(|(old, _)| score < *old)
                                 {
                                     best = Some((score, candidate));
                                 }

@@ -205,7 +205,7 @@ impl<'p> Population<'p> {
         }
         self.feasible.clear();
         self.infeasible.clear();
-        self.best_restart = Box::new(Individual::new_empty(self.params));
+        *self.best_restart = Individual::new_empty(self.params);
         self.mdm_elite_non_updating_restarts += 1;
 
         self.generate_population(split, local_search);

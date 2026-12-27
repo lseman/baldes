@@ -563,7 +563,7 @@ impl<'g, const D: usize> CompleteCanonicalPaths<'g, D> {
             graph,
             limits,
             true,
-            |g, arc, q| Ok(extend_resources(g, arc, &q, true)),
+            |g, arc, q| Ok(extend_resources(g, arc, q, true)),
             |arcs, resources| Ok(Some(CanonicalPath { arcs, resources })),
         )?;
         Ok(Self { data })

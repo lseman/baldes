@@ -77,7 +77,7 @@ impl PresenceRow {
     pub fn empty_state(&self) -> PresenceState {
         PresenceState {
             events: self.events,
-            words: vec![0; self.events / 64 + usize::from(self.events % 64 != 0)],
+            words: vec![0; self.events.div_ceil(64)],
             values: self
                 .component
                 .as_ref()

@@ -419,10 +419,8 @@ fn parse_options(kind: &str, args: Vec<String>) -> Result<Option<RoutingOptions>
         }
     }
     let ails_iterations = common.iterations;
-    if background_ils {
-        if kind != "solve" || robust.is_some() {
-            return Err("--background-ils requires a nominal CVRP/VRPTW solve".into());
-        }
+    if background_ils && (kind != "solve" || robust.is_some()) {
+        return Err("--background-ils requires a nominal CVRP/VRPTW solve".into());
     }
     common.apply_routing(&mut options);
     hgs_extension.validate()?;
@@ -933,11 +931,15 @@ pub(super) fn solve_routing(kind: String, file: String, args: Vec<String>) -> Re
             .map_err(|e| e.to_string())?;
         solve_prepared(
             SolveStart::Problem(problem),
-            SolveMode::Tree(configured),
+            SolveMode::Tree(Box::new(configured)),
             started,
         )?
     } else {
-        solve_prepared(SolveStart::Problem(problem), SolveMode::Root(node), started)?
+        solve_prepared(
+            SolveStart::Problem(problem),
+            SolveMode::Root(Box::new(node)),
+            started,
+        )?
     };
     let data = result.to_json().map_err(|e| e.to_string())?;
     if let Some(path) = json_path {

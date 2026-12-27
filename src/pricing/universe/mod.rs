@@ -1,4 +1,8 @@
 //! Elementary enumeration, inspection, and reduced-cost fixing.
+type RouteChecks = Vec<(Vec<i32>, bool)>;
+
+type RouteValues = Vec<(Vec<i32>, f64)>;
+
 mod completion;
 mod feasibility;
 mod fixing_workflow;
@@ -117,7 +121,7 @@ impl<const D: usize> Solver<D> {
                 }
             }
         }
-        let enumerated_kpath = self.enumerated_kpath_inputs();
+        let enumerated_kpath = Self::enumerated_kpath_inputs(&self.applied_cuts.3);
         let has_cuts = self.has_cuts();
         if has_cuts {
             let engine = self.engine.as_mut().unwrap();
@@ -316,7 +320,7 @@ impl<const D: usize> Solver<D> {
         self.discard_incomplete_enumeration();
         self.check_presence_universe()?;
         self.refresh_cuts()?;
-        let enumerated_kpath = self.enumerated_kpath_inputs();
+        let enumerated_kpath = Self::enumerated_kpath_inputs(&self.applied_cuts.3);
         if let Some(universe) = &mut self.enumeration {
             let mut paths = universe.paths.clone();
             paths.inspect_with_presence(
@@ -340,7 +344,7 @@ impl<const D: usize> Solver<D> {
     pub fn machine_enumeration_inspection_costs(
         &mut self,
         sorted: bool,
-    ) -> Result<Option<Vec<(Vec<i32>, f64)>>> {
+    ) -> Result<Option<RouteValues>> {
         self.discard_incomplete_enumeration();
         self.check_presence_universe()?;
         self.refresh_cuts()?;
@@ -361,7 +365,7 @@ impl<const D: usize> Solver<D> {
         {
             return Ok(None);
         }
-        let kpath = self.enumerated_kpath_inputs();
+        let kpath = Self::enumerated_kpath_inputs(&self.applied_cuts.3);
         let prices = if sorted {
             universe.paths.machine_sorted_inspection_costs(
                 &self.graph,
@@ -390,7 +394,7 @@ impl<const D: usize> Solver<D> {
 
     /// Return retained raw machine resource scalars using public arc IDs.
     /// The values exclude later arc and cut pricing and are not certificates.
-    pub fn machine_enumeration_contributions(&mut self) -> Result<Option<Vec<(Vec<i32>, f64)>>> {
+    pub fn machine_enumeration_contributions(&mut self) -> Result<Option<RouteValues>> {
         self.discard_incomplete_enumeration();
         self.refresh_cuts()?;
         let Some(universe) = self
@@ -428,7 +432,7 @@ impl<const D: usize> Solver<D> {
     pub fn machine_enumeration_inspection_flags(
         &mut self,
         cutoff: f64,
-    ) -> Result<Option<Vec<(Vec<i32>, bool)>>> {
+    ) -> Result<Option<RouteChecks>> {
         let Some(prices) = self.machine_enumeration_inspection_costs(false)? else {
             return Ok(None);
         };

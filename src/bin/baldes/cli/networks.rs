@@ -282,16 +282,16 @@ pub(super) fn solve_networks(file: String, args: Vec<String>) -> Result<(), Stri
                 .map_err(|e| e.to_string())?;
             configured.time_limit = configured.time_limit.saturating_sub(started.elapsed());
             solve_prepared(
-                SolveStart::Snapshot(node),
-                SolveMode::Tree(configured),
+                SolveStart::Snapshot(Box::new(node)),
+                SolveMode::Tree(Box::new(configured)),
                 started,
             )?
         } else {
             let mut configured = node_options;
             configured.cg.time_limit = configured.cg.time_limit.saturating_sub(started.elapsed());
             solve_prepared(
-                SolveStart::Snapshot(node),
-                SolveMode::Root(configured),
+                SolveStart::Snapshot(Box::new(node)),
+                SolveMode::Root(Box::new(configured)),
                 started,
             )?
         }
@@ -301,13 +301,13 @@ pub(super) fn solve_networks(file: String, args: Vec<String>) -> Result<(), Stri
             .map_err(|e| e.to_string())?;
         solve_prepared(
             SolveStart::Problem(problem),
-            SolveMode::Tree(configured),
+            SolveMode::Tree(Box::new(configured)),
             started,
         )?
     } else {
         solve_prepared(
             SolveStart::Problem(problem),
-            SolveMode::Root(node_options),
+            SolveMode::Root(Box::new(node_options)),
             started,
         )?
     };

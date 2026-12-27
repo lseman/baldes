@@ -14,21 +14,39 @@ fn exact_shared_link_elimination_is_bounded_and_rejects_rounded_coefficients() {
         sense: RowSense::Equal,
         rhs: 0.,
     };
-    let (derived, spent, complete) =
-        derive(&[target.clone()], &[equality.clone()], 10_000, deadline);
+    let (derived, spent, complete) = derive(
+        std::slice::from_ref(&target),
+        std::slice::from_ref(&equality),
+        10_000,
+        deadline,
+    );
     assert!(complete && spent < 10_000);
     assert!(derived
         .iter()
         .any(|r| r.entries == [(2, 1.)] && r.rhs == 1.5 && r.sense == RowSense::GreaterEqual));
     assert_eq!(
-        derive(&[target.clone()], &[equality.clone()], 0, deadline).1,
+        derive(
+            std::slice::from_ref(&target),
+            std::slice::from_ref(&equality),
+            0,
+            deadline
+        )
+        .1,
         0
     );
-    assert!(!derive(&[target.clone()], &[equality.clone()], 0, deadline).2);
     assert!(
         !derive(
-            &[target.clone()],
-            &[equality.clone()],
+            std::slice::from_ref(&target),
+            std::slice::from_ref(&equality),
+            0,
+            deadline
+        )
+        .2
+    );
+    assert!(
+        !derive(
+            std::slice::from_ref(&target),
+            std::slice::from_ref(&equality),
             10_000,
             Instant::now()
         )

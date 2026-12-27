@@ -14,6 +14,8 @@
 //! A fixed column is a fixed route copy, so pricing remains valid. Dives only
 //! supply incumbents; their bounds restrict a heuristic subspace and are never
 //! published as tree bounds.
+type DiveChild<const D: usize> = (Pending<D>, usize, Vec<Variable>, Residuals);
+
 use super::*;
 mod selection;
 
@@ -101,7 +103,7 @@ impl DivingOptions {
             && if self.frequency == 0 {
                 depth == 0
             } else {
-                selected.saturating_sub(1) % self.frequency == 0
+                selected.saturating_sub(1).is_multiple_of(self.frequency)
             }
     }
 }
@@ -137,8 +139,8 @@ enum Variable {
 type Residuals = HashMap<usize, f64>;
 
 enum Pending<const D: usize> {
-    Solved(Output<D>),
-    Fixed(NodeSnapshot<D>),
+    Solved(Box<Output<D>>),
+    Fixed(Box<NodeSnapshot<D>>),
 }
 
 struct Entry<const D: usize> {
@@ -276,7 +278,7 @@ pub(super) fn run_with_residuals<const D: usize>(
             None => break,
             Some(entry) => {
                 let output = match entry.pending {
-                    Pending::Solved(output) => output,
+                    Pending::Solved(output) => *output,
                     Pending::Fixed(node) => {
                         if Instant::now() >= end || dive.nodes >= config.node_limit {
                             break;
@@ -444,7 +446,7 @@ fn children<const D: usize>(
     residuals: &Residuals,
     end: Instant,
     dive: &mut Dive,
-) -> Result<Vec<(Pending<D>, usize, Vec<Variable>, Residuals)>> {
+) -> Result<Vec<DiveChild<D>>> {
     let tolerance = options.tolerance;
     // Native prunes a dive node whose LP does not improve the primal bound.
     if output.master.status != cg::Status::Optimal
@@ -488,7 +490,7 @@ fn children<const D: usize>(
             let mut child_residuals = fixed_residuals.clone();
             if let Ok(child) = fix_variable(parent, tag, value, &mut child_residuals) {
                 return Ok(vec![(
-                    Pending::Fixed(child),
+                    Pending::Fixed(Box::new(child)),
                     discrepancy,
                     tabu.to_vec(),
                     child_residuals,
@@ -499,7 +501,7 @@ fn children<const D: usize>(
         return Ok(base
             .map(|node| {
                 vec![(
-                    Pending::Fixed(node),
+                    Pending::Fixed(Box::new(node)),
                     discrepancy,
                     tabu.to_vec(),
                     fixed_residuals.clone(),
@@ -568,7 +570,7 @@ fn children<const D: usize>(
             let mut inherited = tabu.to_vec();
             inherited.extend_from_slice(&tags[..rank]);
             (
-                Pending::Solved(solved),
+                Pending::Solved(Box::new(solved)),
                 discrepancy + rank,
                 inherited,
                 residuals,

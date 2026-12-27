@@ -20,7 +20,10 @@ impl Separation {
         all_demands.push(0.0);
 
         let element = |v: usize| -> usize {
-            if v >= 1 && v <= n && !(1e-6 > all_demands[v - 1]) {
+            if v >= 1
+                && v <= n
+                && (1e-6).partial_cmp(&(all_demands[v - 1])) != Some(std::cmp::Ordering::Greater)
+            {
                 v - 1
             } else {
                 n
@@ -38,7 +41,8 @@ impl Separation {
                 let input = if v == sink { 0 } else { v };
                 ready[e] = w.ready[input];
                 due[e] = w.due[input];
-                if e < n && !(1e-6 > all_demands[e]) {
+                if e < n && (1e-6).partial_cmp(&all_demands[e]) != Some(std::cmp::Ordering::Greater)
+                {
                     if ready[e] > w.ready[input] {
                         ready[e] = w.ready[input];
                     }
@@ -76,10 +80,8 @@ impl Separation {
                             if dist[n][eh] > weight {
                                 dist[n][eh] = weight;
                             }
-                        } else if head == sink && et != n {
-                            if dist[et][n + 1] > weight {
-                                dist[et][n + 1] = weight;
-                            }
+                        } else if head == sink && et != n && dist[et][n + 1] > weight {
+                            dist[et][n + 1] = weight;
                         }
                     } else if head == sink {
                         if et != n && dist[et][n + 1] > weight {

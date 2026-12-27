@@ -1,4 +1,6 @@
 //! Paired raw slope relations: physical dependent state and objective stay separate.
+type VertexBounds = Arc<[Option<(u64, u64)>]>;
+
 use super::*;
 use descriptor::{
     FrontierBudget, FrontierOutcome, FrontierUnknown, MachinePathHistory, MachineRootState,
@@ -41,7 +43,7 @@ pub(super) struct PreparedSlopePaired {
     machine_root_history: Option<Arc<MachinePathHistory>>,
     machine_backward_root: Option<Arc<MachinePathHistory>>,
     machine_topology: Option<MachineTopology>,
-    machine_vertex_bounds: Option<Arc<[Option<(u64, u64)>]>>,
+    machine_vertex_bounds: Option<VertexBounds>,
     base_windows: Option<BaseWindows>,
     mode: PairedResourceMode,
 }
@@ -502,7 +504,7 @@ impl PreparedSlopePaired {
         if path
             .len()
             .checked_add(1)
-            .map_or(true, |count| count > max_states)
+            .is_none_or(|count| count > max_states)
         {
             return FrontierOutcome::Unknown(FrontierUnknown::ComponentLimit);
         }

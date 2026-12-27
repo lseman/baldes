@@ -415,7 +415,7 @@ fn exhaustive_route_best(p: &Problem, duals: &[f64], fleet: f64, arcs: usize) ->
                     let rc = path
                         .iter()
                         .fold(s.schedule.travel_cost - fleet, |c, &v| c - duals[v]);
-                    if best.map_or(true, |b| rc < b) {
+                    if best.is_none_or(|b| rc < b) {
                         *best = Some(rc);
                     }
                 }

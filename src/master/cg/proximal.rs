@@ -1,4 +1,6 @@
 //! Proximal stabilization checkpoints contain original model geometry only.
+type ProximalColumn = (usize, f64, Vec<(usize, f64)>);
+
 use super::*;
 use crate::master::stabilization::proximal::{ProximalParameters, ProximalSnapshot, ProximalState};
 
@@ -12,7 +14,7 @@ pub struct ProximalWarmStart {
     rhs: Vec<f64>,
     roles: Vec<CurvatureRow>,
     offset: f64,
-    columns: Vec<(usize, f64, Vec<(usize, f64)>)>,
+    columns: Vec<ProximalColumn>,
     pub(crate) child: bool,
     pub(crate) center_invalid: bool,
 }

@@ -44,7 +44,7 @@ impl<'p> Individual<'p> {
         let mut load = Vec::new();
         let mut in_route = vec![false; nb_clients + 1];
         let mut interior = vec![false; nb_clients + 1];
-        let mut customer_route = vec![isize::MAX as isize; nb_clients + 1];
+        let mut customer_route = vec![isize::MAX; nb_clients + 1];
 
         let mut next_empty_route = 0;
 

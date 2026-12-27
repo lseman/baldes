@@ -85,7 +85,7 @@ impl Column {
             let Some(score) = self.score(token, quantity) else {
                 continue;
             };
-            if best.as_ref().map_or(true, |b| less(score, b.0)) {
+            if best.as_ref().is_none_or(|b| less(score, b.0)) {
                 best = Some((score, quantity));
             }
         }

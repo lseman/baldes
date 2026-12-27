@@ -1,6 +1,10 @@
 use super::*;
 
 impl<const D: usize> LabelStorage<D> {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn insert(
         &mut self,
         g: &Graph<D>,
@@ -24,6 +28,10 @@ impl<const D: usize> LabelStorage<D> {
     /// written stalls on store forwarding. Inlined for the same reason: passed
     /// through memory, `candidate` was reloaded as 16-byte pairs.
     #[inline(always)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn insert_ref(
         &mut self,
         g: &Graph<D>,
@@ -44,6 +52,10 @@ impl<const D: usize> LabelStorage<D> {
     /// The branch-free specialization is only used by a sweep with no active
     /// branch resources; the public insertion path checks branch state.
     #[inline(always)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the candidate, insertion limits and mutable statistics separate"
+    )]
     pub(crate) fn insert_label<const BRANCHING: bool, R: ArenaRecord<D>, L: LabelInput<D>>(
         &mut self,
         g: &Graph<D>,

@@ -16,6 +16,10 @@ fn failure(message: &'static str) -> FrontierUnknown {
 
 /// The caller retains the original label when the helper returns at most one
 /// piece. Do that here as well, including its original key and predecessor.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Supply split policy and bucket geometry independently of label state"
+)]
 pub(super) fn split_state(
     state: &SplitState,
     forward: bool,

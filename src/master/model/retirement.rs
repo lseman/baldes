@@ -155,7 +155,6 @@ fn complete_envelope<const D: usize>(
         }
     }
     // End the mutable capture before adding network intervals.
-    drop(contribution);
     for oracle in &state.oracles {
         let quantity = retained_quantity(oracle);
         if quantity == 0. {

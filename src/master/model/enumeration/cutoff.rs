@@ -105,8 +105,10 @@ impl<const D: usize> NodeSnapshot<D> {
         if Instant::now() >= deadline {
             return Err(incomplete("cutoff enumeration TimeLimit"));
         }
-        let mut cg = cg::Options::default();
-        cg.warm_start = Some(node.warm.into_owned());
+        let mut cg = cg::Options {
+            warm_start: Some(node.warm.into_owned()),
+            ..Default::default()
+        };
         node.state.enumeration_report.attempts += 1;
         install_collected_with(
             &mut node.master,

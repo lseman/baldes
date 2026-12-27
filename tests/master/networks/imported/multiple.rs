@@ -237,7 +237,6 @@ fn simultaneous_priced_collection_switches_shared_phases_and_resumes_round_robin
         .session
         .collect_priced(&ImportOptions::default(), options(), &mut source)
         .unwrap();
-    drop(source);
     assert_eq!(
         seen,
         vec![

@@ -179,8 +179,10 @@ fn cg_time_stop_preserves_bound_and_does_not_price() {
         Clp_setMaximumSeconds(master.model.unwrap().as_ptr(), 0.);
     }
     let before = limits(&master);
-    let mut options = cg::Options::default();
-    options.stabilize = false;
+    let options = cg::Options {
+        stabilize: false,
+        ..Default::default()
+    };
     let output = cg::optimize(
         &mut master,
         &[],

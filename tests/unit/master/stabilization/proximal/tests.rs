@@ -79,11 +79,13 @@ fn automatic_feedback_uses_selected_rows_and_the_old_center() {
         ..Default::default()
     });
     assert!(parameters.validate().is_ok());
-    let mut state = ProximalState::default();
-    state.center = vec![2., 1000.];
-    state.phase = Some(0);
-    state.curvature = parameters.curvature.as_ref().unwrap().initial;
-    state.configuration = parameters.curvature.clone();
+    let mut state = ProximalState {
+        center: vec![2., 1000.],
+        phase: Some(0),
+        curvature: parameters.curvature.as_ref().unwrap().initial,
+        configuration: parameters.curvature.clone(),
+        ..Default::default()
+    };
     assert!(!state.after_iteration(&parameters).unwrap());
     assert_eq!(state.curvature.unwrap().outer_radius, 10.);
     state
@@ -562,8 +564,10 @@ fn native_multipoint_defaults_retain_both_artificial_pairs_and_only_relax_last_c
         .bands
         .iter()
         .all(|band| band.half_width == 0. && band.penalty == 0.9_f32 as f64));
-    let mut state = ProximalState::default();
-    state.explicit_bands = parameters.bands.clone();
+    let mut state = ProximalState {
+        explicit_bands: parameters.bands.clone(),
+        ..Default::default()
+    };
     assert!(state.artificial_activity(true, &parameters).unwrap());
     assert_eq!(state.explicit_bands[0].penalty, 0.9_f32 as f64);
     assert_eq!(state.explicit_bands[1].penalty, (0.9_f32 as f64) / 10.);

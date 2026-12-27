@@ -86,8 +86,10 @@ fn capacity_root_prices_complement_rows_with_rank_one_and_full_enumeration() {
     let plain = instance.solve(8, Rounding::None, plain_options).unwrap();
     assert!((plain.master.lp - 1.5 * (2. + 2f64.sqrt())).abs() < 1e-8);
     for (rank1, enumerate) in [(false, false), (true, false), (false, true)] {
-        let mut options = Options::default();
-        options.enumeration = enumerate.then(EnumerationOptions::default);
+        let mut options = Options {
+            enumeration: enumerate.then(EnumerationOptions::default),
+            ..Default::default()
+        };
         if rank1 {
             options.separation.rank_one.enabled = true;
         }

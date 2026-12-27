@@ -7,11 +7,13 @@
 //! replaces the master columns by the enumerated routes and the admissible
 //! cached ones; pricing then scans the retained pool. Enumerated routes use
 //! full-memory rank-one coefficients, as the enumerated pool prices them.
+type GapOracle<const D: usize> = (Solver<D>, Vec<f64>, Arc<HashSet<Vec<i32>>>);
+
 use super::*;
 
 /// Live pricing state saved before a tentative fixing/enumeration pass.
 pub(super) struct GapCheckpoint<const D: usize> {
-    oracles: Vec<(Solver<D>, Vec<f64>, Arc<HashSet<Vec<i32>>>)>,
+    oracles: Vec<GapOracle<D>>,
     route_count: usize,
     previous_fixing_gap: f64,
     enumerated_routes: usize,

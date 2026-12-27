@@ -238,7 +238,7 @@ pub(super) fn hop_limit<const D: usize>(graph: &Graph<D>, work: usize) -> Option
         let ratio = budget / delta;
         // Below this cap division's rounding error is less than one unit.
         // An additional positive arc therefore rounds the integer limit out.
-        if !ratio.is_finite() || ratio < 0. || ratio > 1_000_000. {
+        if !ratio.is_finite() || !(0. ..=1_000_000.).contains(&ratio) {
             continue;
         }
         let positive = ratio.floor() as usize + 1;
@@ -263,7 +263,7 @@ pub(super) fn hop_limit<const D: usize>(graph: &Graph<D>, work: usize) -> Option
     if axis_count > 1 {
         if let Some(hops) = joint_positive.and_then(|positive| walk_length(n, positive)) {
             if hops <= work / per_pass
-                && best.map_or(true, |old| hops < old)
+                && best.is_none_or(|old| hops < old)
                 && zero_arcs_are_acyclic(graph, &joint_axes)
             {
                 best = Some(hops);
@@ -345,7 +345,7 @@ fn positive_arc_limit<const D: usize>(graph: &Graph<D>) -> Option<(usize, usize)
             continue;
         };
         let ratio = budget / delta;
-        if !ratio.is_finite() || ratio < 0. || ratio > 1_000_000. {
+        if !ratio.is_finite() || !(0. ..=1_000_000.).contains(&ratio) {
             continue;
         }
         let floor = ratio.floor() as usize;
@@ -356,7 +356,7 @@ fn positive_arc_limit<const D: usize>(graph: &Graph<D>) -> Option<(usize, usize)
             Some(least) if least > budget => floor,
             _ => next,
         };
-        if best.map_or(true, |(_, old)| limit < old) {
+        if best.is_none_or(|(_, old)| limit < old) {
             best = Some((r, limit));
         }
     }
@@ -403,7 +403,7 @@ pub(super) fn minimum<const D: usize>(
                 }
                 let value = add_down(tail, weight)?;
                 let slot = &mut next[index(arc.head, to)];
-                if slot.map_or(true, |old| value < old) {
+                if slot.is_none_or(|old| value < old) {
                     *slot = Some(value);
                     changed = true;
                 }

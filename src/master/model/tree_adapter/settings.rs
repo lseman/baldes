@@ -176,7 +176,7 @@ impl RestrictedMasterMip {
         if self.frequency == 0 {
             depth == 0
         } else {
-            selected.saturating_sub(1) % self.frequency == 0
+            selected.saturating_sub(1).is_multiple_of(self.frequency)
         }
     }
 }

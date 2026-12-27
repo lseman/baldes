@@ -65,7 +65,7 @@ impl Separation {
                         g.neighbours[nb].push(a);
                     }
                     g.flow[a][nb] = g.flow[b][nb] + previous;
-                    g.flow[nb][a] = g.flow[nb][a] + g.flow[b][nb];
+                    g.flow[nb][a] += g.flow[b][nb];
                     let weight = g.flow[a][nb];
                     if threshold - 1e-6 < weight && previous <= threshold - 1e-6 {
                         edges.push((a, nb));
@@ -83,7 +83,7 @@ impl Separation {
                 g.groups[a].push(m);
                 g.representative[m] = a;
             }
-            g.demands[a] = g.demands[a] + g.demands[b];
+            g.demands[a] += g.demands[b];
             g.demands[b] = 0.;
             let max_group = self.params.max_contracted_group_size as usize;
             edges.retain(|&(x, y)| {

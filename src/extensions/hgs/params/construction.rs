@@ -148,9 +148,9 @@ impl Params {
                         (b.earliest_arrival - t - a.service_duration - a.latest_arrival).max(0.);
                     let warp =
                         (a.earliest_arrival + a.service_duration + t - b.latest_arrival).max(0.);
-                    weight_wait * wait as f64 + weight_warp * warp as f64
+                    weight_wait * wait + weight_warp * warp
                 };
-                order_proximities[i].push((t as f64 + orient(a, b).min(orient(b, a)), j as i32));
+                order_proximities[i].push((t + orient(a, b).min(orient(b, a)), j as i32));
             }
             order_proximities[i].sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         }
@@ -158,8 +158,7 @@ impl Params {
         let mut savings_list = Vec::with_capacity(n * n.saturating_sub(1) / 2);
         for i in 1..n {
             for j in 1..i {
-                let value =
-                    (time_cost.get(0, i) + time_cost.get(0, j) - time_cost.get(i, j)) as f64;
+                let value = time_cost.get(0, i) + time_cost.get(0, j) - time_cost.get(i, j);
                 savings_list.push(Savings {
                     c1: i as i32,
                     c2: j as i32,
@@ -169,7 +168,7 @@ impl Params {
         }
         savings_list.sort_by(|a, b| b.value.total_cmp(&a.value));
 
-        let penalty_capacity = (max_dist as f64 / max_demand.max(1) as f64).clamp(0.1, 1000.);
+        let penalty_capacity = (max_dist / max_demand.max(1) as f64).clamp(0.1, 1000.);
         let penalty_time_warp = match problem_type {
             ProblemType::Vrptw | ProblemType::Evrp => config.initial_time_warp_penalty,
             ProblemType::Cvrp => 0.,

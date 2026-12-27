@@ -191,7 +191,7 @@ pub fn construct_feasible(
                 let delta = instance.distance(prev, customer, instance.rounding)
                     + instance.distance(customer, next, instance.rounding)
                     - instance.distance(prev, next, instance.rounding);
-                if best.map_or(true, |(_, _, value)| delta < value) {
+                if best.is_none_or(|(_, _, value)| delta < value) {
                     best = Some((r, pos, delta));
                 }
             }
@@ -341,7 +341,7 @@ pub fn sisr_kick(
                 let delta = instance.distance(prev, customer, instance.rounding)
                     + instance.distance(customer, next, instance.rounding)
                     - instance.distance(prev, next, instance.rounding);
-                if best.map_or(true, |(_, _, cost): (usize, usize, f64)| delta < cost) {
+                if best.is_none_or(|(_, _, cost): (usize, usize, f64)| delta < cost) {
                     best = Some((r, pos, delta));
                 }
             }
@@ -353,11 +353,7 @@ pub fn sisr_kick(
 }
 
 /// Apply improving route moves, accepting only fully feasible plans.
-pub fn improve_plan(
-    instance: &Instance,
-    routes: &mut Vec<Vec<usize>>,
-    deadline: std::time::Instant,
-) {
+pub fn improve_plan(instance: &Instance, routes: &mut [Vec<usize>], deadline: std::time::Instant) {
     let changed = vec![true; routes.len()];
     improve_modified_routes(instance, routes, deadline, &changed);
 }
@@ -366,7 +362,7 @@ pub fn improve_plan(
 /// the set of routes considered modified for the rest of the pass.
 pub(crate) fn improve_modified_routes(
     instance: &Instance,
-    routes: &mut Vec<Vec<usize>>,
+    routes: &mut [Vec<usize>],
     deadline: std::time::Instant,
     initial_changed: &[bool],
 ) {

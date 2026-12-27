@@ -34,12 +34,14 @@ pub(crate) fn standard_resources_join<const D: usize>(
         .all(|(r, kind)| match kind {
             ResourceKind::Disposable => {
                 if consumption {
-                    !(graph.vertices[graph.sink].bounds[r].upper + EPSILON
-                        < forward[r] + backward[r]
+                    (graph.vertices[graph.sink].bounds[r].upper + EPSILON).partial_cmp(
+                        &(forward[r] + backward[r]
                             - graph.initial[r]
-                                .unwrap_or(graph.vertices[graph.source].bounds[r].lower))
+                                .unwrap_or(graph.vertices[graph.source].bounds[r].lower)),
+                    ) != Some(std::cmp::Ordering::Less)
                 } else {
-                    !(backward[r] + EPSILON < forward[r])
+                    (backward[r] + EPSILON).partial_cmp(&forward[r])
+                        != Some(std::cmp::Ordering::Less)
                 }
             }
             ResourceKind::Equality => consumption || forward[r] == backward[r],
@@ -550,7 +552,7 @@ pub fn reference_price<const D: usize>(g: &Graph<D>, controls: &Controls) -> Res
             if a.head == g.source {
                 continue;
             }
-            let Some(resources) = extend_resources(g, a, &from.resources, true) else {
+            let Some(resources) = extend_resources(g, a, from.resources, true) else {
                 continue;
             };
             let Some(memory) = ng.forward[index].extend(from.ng, ng.vertex_bits[a.head]) else {

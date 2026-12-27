@@ -115,7 +115,7 @@ pub(super) fn minimum<const D: usize>(
                 };
                 let candidate = add(tail, weight)?;
                 let slot = &mut distances[arc.head * states + (mask | entered[a])];
-                if slot.map_or(true, |previous| candidate < previous) {
+                if slot.is_none_or(|previous| candidate < previous) {
                     *slot = Some(candidate);
                     changed = true;
                 }

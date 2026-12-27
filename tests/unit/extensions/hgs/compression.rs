@@ -489,7 +489,7 @@ fn tiny_deadline_preserves_the_exact_seed_with_and_without_compression() {
         let options = HgsOptions {
             time_limit: f64::MIN_POSITIVE,
             delay_seed: true,
-            compression: compressed.then(|| CompressionOptions { interval: 1 }),
+            compression: compressed.then_some(CompressionOptions { interval: 1 }),
             ..Default::default()
         };
         let result =

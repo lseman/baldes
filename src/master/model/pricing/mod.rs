@@ -1,4 +1,6 @@
 //! Maps master duals to network costs, collects generated columns and checks bound admission.
+type PricedRoute = (f64, Vec<(usize, f64)>, Route);
+
 use super::*;
 
 mod admission;
@@ -295,7 +297,7 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
         let oracle = &self.state.oracles[index];
         let mut columns = Vec::with_capacity(routes.len());
         let mut new_improving_columns = 0;
-        let mut best: Option<(f64, Vec<(usize, f64)>, Route)> = None;
+        let mut best: Option<PricedRoute> = None;
         for mut route in routes {
             let coefficients = retirement::active_entries(self.state, oracle, &route)?;
             let cost = original_costs::route_cost(oracle, &route)?;
@@ -305,7 +307,7 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
             }
             if best
                 .as_ref()
-                .map_or(true, |(value, _, _)| reduced_cost < *value)
+                .is_none_or(|(value, _, _)| reduced_cost < *value)
             {
                 best = Some((reduced_cost, coefficients.clone(), route.clone()));
             }

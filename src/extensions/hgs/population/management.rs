@@ -76,9 +76,9 @@ impl<'p> Population<'p> {
         let pen_cap = self.params.penalty_capacity.get();
         let pen_tw = self.params.penalty_time_warp.get();
         for indiv in self.infeasible.iter_mut() {
-            indiv.my_cost_sol.penalized_cost = indiv.my_cost_sol.distance as f64
+            indiv.my_cost_sol.penalized_cost = indiv.my_cost_sol.distance
                 + pen_cap * indiv.my_cost_sol.capacity_excess as f64
-                + pen_tw * indiv.my_cost_sol.time_warp as f64;
+                + pen_tw * indiv.my_cost_sol.time_warp;
         }
 
         // Reorder with HGS's bubble sort, which swaps only beyond MY_EPSILON.
@@ -141,7 +141,7 @@ impl<'p> Population<'p> {
             "{:>6} {:>7} {:>13} {:>6} {:>6} {:>6} {:>13} {:>13} {:>8.2}",
             iteration,
             stall,
-            cost(best.map(|i| f64::from(i.my_cost_sol.distance))),
+            cost(best.map(|i| i.my_cost_sol.distance)),
             best.map_or_else(
                 || "--".into(),
                 |i| (i.chrom_r.iter().filter(|r| !r.is_empty()).count() + self.frozen_routes)

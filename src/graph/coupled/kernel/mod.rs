@@ -245,7 +245,7 @@ impl CoupledLabelState {
     pub fn custom_machine_enter_vertex(&mut self) {
         for trace in &mut self.custom_machine {
             if trace.accepted {
-                trace.wrapper_cost = 0. + trace.wrapper_cost;
+                trace.wrapper_cost += 0.;
             }
         }
     }

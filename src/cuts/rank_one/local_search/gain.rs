@@ -26,7 +26,7 @@ fn small<const LEVELS: usize>(
     if nbytes == 0 {
         return 0.;
     }
-    let nwords = nbytes / 8 + usize::from(nbytes % 8 != 0);
+    let nwords = nbytes.div_ceil(8);
     let first_in = &increased[1][..nwords];
     let first_out = &decreased[1][..nwords];
     let second_in = if LEVELS == 2 {
@@ -78,7 +78,7 @@ fn general(
     nbytes: usize,
     max_rhs: i32,
 ) -> f64 {
-    let nwords = nbytes / 8 + usize::from(nbytes % 8 != 0);
+    let nwords = nbytes.div_ceil(8);
     let mut gain = 0.;
     let mut byte = 0;
     for word in 0..nwords {

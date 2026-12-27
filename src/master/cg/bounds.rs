@@ -2,7 +2,7 @@ use super::*;
 
 pub fn gap_smaller_than_tolerance(dual: f64, primal: f64, absolute: f64, relative: f64) -> bool {
     let largest = dual.abs().max(primal.abs());
-    if !(dual < primal - (largest * 1e-10 + 1e-6)) {
+    if dual.partial_cmp(&(primal - (largest * 1e-10 + 1e-6))) != Some(std::cmp::Ordering::Less) {
         return true;
     }
     if (primal - dual).abs() <= absolute {

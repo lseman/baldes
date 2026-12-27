@@ -11,10 +11,16 @@ impl Separation {
         buckets: i32,
         windows: Option<&TimeWindows>,
     ) -> Result<Self> {
-        if demands.iter().any(|d| !(*d >= -1e-6)) {
+        if demands
+            .iter()
+            .any(|d| (*d).partial_cmp(&-1e-6).is_none_or(|order| order.is_lt()))
+        {
             return Err(invalid("demands should be non-negative"));
         }
-        if !(capacity >= 1e-6) {
+        if capacity
+            .partial_cmp(&1e-6)
+            .is_none_or(|order| order.is_lt())
+        {
             return Err(invalid("capacity should be positive"));
         }
         let n = demands.len();

@@ -163,7 +163,11 @@ fn scalar_aggregate_registration_retains_its_own_admission_control() {
     let mut tree = ModelTreeOptions::default();
     registry.configure_tree(&mut tree).unwrap();
     registry
-        .compile_branching(&mut tree.branching_registry, &[], &[aggregate.clone()])
+        .compile_branching(
+            &mut tree.branching_registry,
+            &[],
+            std::slice::from_ref(&aggregate),
+        )
         .unwrap();
     assert_eq!(tree.branching_registry.aggregate_admission["AGG_0"], 1e-8);
     assert!(!tree
@@ -177,7 +181,11 @@ fn scalar_aggregate_registration_retains_its_own_admission_control() {
         .aggregate_admission
         .insert("AGG_0".into(), 0.02);
     registry
-        .compile_branching(&mut custom.branching_registry, &[], &[aggregate.clone()])
+        .compile_branching(
+            &mut custom.branching_registry,
+            &[],
+            std::slice::from_ref(&aggregate),
+        )
         .unwrap();
     assert_eq!(custom.branching_registry.aggregate_admission["AGG_0"], 0.02);
 
@@ -521,8 +529,10 @@ fn formatted_registry_survives_resume_fixed_copies_and_tree_reporting() {
     assert_eq!(report.original_variables.len(), 1);
     assert_eq!(report.original_variables[0].lower, 1.);
     assert_eq!(report.original_variables[0].upper, 1.);
-    let mut tree = ModelTreeOptions::default();
-    tree.node = options();
+    let mut tree = ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     registry.configure_tree(&mut tree).unwrap();
     let tree = root.snapshot.solve_tree(tree).unwrap();
     let report = format::SolveResult::tree(&tree, 0.)

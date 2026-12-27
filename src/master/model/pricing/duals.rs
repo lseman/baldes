@@ -42,7 +42,9 @@ impl<const D: usize> State<D> {
                 &mut self.pricing_order_scratch,
                 |&a, &b| {
                     let (va, vb) = (-registry.cuts[a].dual, -registry.cuts[b].dual);
-                    va > vb + 1e-6 || (!(vb - 1e-6 > va) && a < b)
+                    va > vb + 1e-6
+                        || ((vb - 1e-6).partial_cmp(&va) != Some(std::cmp::Ordering::Greater)
+                            && a < b)
                 },
             );
             registry.pricing_order = order;

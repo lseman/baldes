@@ -137,7 +137,7 @@ impl CandidateTree {
         if let Some(j_idx) = j {
             if candidate_less(&self.nodes[j_idx].val, &val) {
                 let insert_left = x.is_some()
-                    || y.map_or(true, |y_idx| candidate_less(&val, &self.nodes[y_idx].val));
+                    || y.is_none_or(|y_idx| candidate_less(&val, &self.nodes[y_idx].val));
                 self.insert_at(insert_left, y.unwrap(), val);
                 return true;
             }

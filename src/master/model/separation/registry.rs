@@ -293,8 +293,8 @@ impl<const D: usize> Round<'_, D> {
                 for k in 0..self.state.oracles.len() {
                     let mut own = cut.clone();
                     if k > 0 {
-                        own.customers = self.from_lead(k, &cut.customers)?;
-                        own.memory = self.from_lead(k, &cut.memory)?;
+                        own.customers = self.map_lead_vertices(k, &cut.customers)?;
+                        own.memory = self.map_lead_vertices(k, &cut.memory)?;
                     }
                     let solver = &mut self.state.oracles[k].solver;
                     let vertices = solver.graph.vertices.len();

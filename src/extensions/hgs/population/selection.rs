@@ -61,12 +61,12 @@ impl<'p> Population<'p> {
                     < self.best_restart.my_cost_sol.penalized_cost - MY_EPSILON)
         {
             self.update_mdm_elite(indiv);
-            self.best_restart = Box::new(indiv.clone());
+            *self.best_restart = indiv.clone();
             if self.best_overall.my_cost_sol.penalized_cost > 1e29
                 || self.best_restart.my_cost_sol.penalized_cost
                     < self.best_overall.my_cost_sol.penalized_cost - MY_EPSILON
             {
-                self.best_overall = Box::new(indiv.clone());
+                *self.best_overall = indiv.clone();
             }
             self.search_progress.push((
                 self.params.elapsed_secs(),
@@ -128,12 +128,12 @@ impl<'p> Population<'p> {
         let mut worst_is_clone = false;
         let mut worst_fitness = -1e30;
 
-        for i in 1..pop.len() {
-            let is_clone = pop[i].average_broken_pairs_distance_closest(1) < MY_EPSILON;
+        for (i, individual) in pop.iter().enumerate().skip(1) {
+            let is_clone = individual.average_broken_pairs_distance_closest(1) < MY_EPSILON;
             if (is_clone && !worst_is_clone)
-                || (is_clone == worst_is_clone && pop[i].biased_fitness > worst_fitness)
+                || (is_clone == worst_is_clone && individual.biased_fitness > worst_fitness)
             {
-                worst_fitness = pop[i].biased_fitness;
+                worst_fitness = individual.biased_fitness;
                 worst_is_clone = is_clone;
                 worst_pos = i;
             }

@@ -39,7 +39,7 @@ fn instance(n: usize, seed: u64) -> Instance {
         .map(|a| {
             points
                 .iter()
-                .map(|b| ((a.0 - b.0) as f64).hypot(a.1 - b.1).round() + 1.)
+                .map(|b| (a.0 - b.0).hypot(a.1 - b.1).round() + 1.)
                 .collect()
         })
         .collect();

@@ -140,8 +140,10 @@ fn static_diving_rounds_positive_and_negative_integer_variables_with_residual_si
     ] {
         let root = static_relaxation(lower, upper, rhs, cost, sense, true);
         let options = ModelTreeOptions::default();
-        let mut config = DivingOptions::default();
-        config.column_selection_criteria = vec![4];
+        let config = DivingOptions {
+            column_selection_criteria: vec![4],
+            ..Default::default()
+        };
         let result = run(
             &root,
             &options,
@@ -180,8 +182,10 @@ fn static_diving_skips_continuous_variables_and_keeps_declared_free_sign_after_i
 #[test]
 fn static_diving_priority_metadata_selects_registered_ids_and_rejects_unknown_ids() {
     let root = static_relaxation(0., 5., 1.5, 1., RowSense::GreaterEqual, true);
-    let mut config = DivingOptions::default();
-    config.column_selection_criteria = vec![2];
+    let mut config = DivingOptions {
+        column_selection_criteria: vec![2],
+        ..Default::default()
+    };
     config.master_variable_priorities.insert(77, 8.);
     assert_eq!(
         selection::rank(
@@ -239,8 +243,10 @@ fn greedy_column_selection_scores_the_residual_after_integer_route_fixing() {
     let mut options = ModelTreeOptions::default();
     options.node.cg.stabilize = false;
     let root = super::super::super::solve(problem, options.node.clone()).unwrap();
-    let mut config = DivingOptions::default();
-    config.column_selection_criteria = vec![11];
+    let config = DivingOptions {
+        column_selection_criteria: vec![11],
+        ..Default::default()
+    };
     let selected = children(
         &root,
         &options,

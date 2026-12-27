@@ -61,7 +61,7 @@ fn test_random_individual() {
     let indiv = Individual::new_random(&params);
 
     assert_eq!(indiv.chrom_t.len(), 4); // 4 customers (depot excluded)
-    assert!(indiv.chrom_t.iter().all(|&c| c >= 1 && c <= 4));
+    assert!(indiv.chrom_t.iter().all(|&c| (1..=4).contains(&c)));
     assert_eq!(indiv.nb_vehicles, 3);
 }
 
@@ -99,7 +99,7 @@ fn test_broken_pairs_distance() {
 
     // Two different random individuals should have some broken pairs.
     let dist = indiv1.broken_pairs_distance(&indiv2);
-    assert!(dist >= 0.0 && dist <= 2.0);
+    assert!((0.0..=2.0).contains(&dist));
 }
 
 #[test]

@@ -31,10 +31,9 @@ impl<const D: usize> LabelingEngine<D> {
                     .label_coordinates(g, true, &label)
                     .ok_or_else(|| incomplete("paired crossing coordinate is unavailable"))?;
                 if self.consumption_joins {
-                    for r in 0..self.grid.dimensions {
-                        coordinate[r] = (self.grid.upper[internal][r]
-                            + self.grid.lower[internal][r])
-                            - coordinate[r];
+                    for (r, value) in coordinate[..self.grid.dimensions].iter_mut().enumerate() {
+                        *value =
+                            (self.grid.upper[internal][r] + self.grid.lower[internal][r]) - *value;
                     }
                 }
                 let Some(bucket) = self

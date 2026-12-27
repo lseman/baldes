@@ -74,7 +74,7 @@ impl KnapsackSeparator {
         if loads.len() != values.len() {
             return Err(invalid("loads and values must have the same length"));
         }
-        if rhs < 0 || rhs > i32::MAX / 8 {
+        if !(0..=i32::MAX / 8).contains(&rhs) {
             return Err(invalid("knapsack rhs is out of range"));
         }
         validate_parameters(&self.parameters)?;
@@ -84,7 +84,7 @@ impl KnapsackSeparator {
             }
         }
         for &load in loads {
-            if load < 0 || load > i32::MAX / 8 {
+            if !(0..=i32::MAX / 8).contains(&load) {
                 return Err(invalid(
                     "knapsack loads must be non-negative and within range",
                 ));
@@ -311,8 +311,7 @@ impl KnapsackSeparator {
                         if c > a + b || !(rhs < 3 * c) {
                             continue;
                         }
-                        for l in k..size {
-                            let d = vals[l];
+                        for &d in vals[..size].iter().skip(k) {
                             if d <= a + c && d <= 2 * b && rhs < a + 2 * d && rhs < b + c + d {
                                 emit(&[a, b, c, d]);
                             }
@@ -337,8 +336,7 @@ impl KnapsackSeparator {
                             if d > a + c || d > 2 * b || !(rhs < c + 2 * d) {
                                 continue;
                             }
-                            for m in l..size {
-                                let e = vals[m];
+                            for &e in vals[..size].iter().skip(l) {
                                 if e <= a + d
                                     && e <= b + c
                                     && rhs < a + 2 * e

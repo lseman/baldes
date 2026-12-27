@@ -83,6 +83,10 @@ pub(super) fn transfer_with<const D: usize>(
     };
     install_collected_with(master, state, cg, routes, counts, deadline, insert, now)
 }
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Inject insertion and clock callbacks without storing them on the master"
+)]
 pub(super) fn install_collected_with<const D: usize>(
     master: &mut ClpMaster,
     state: &mut State<D>,

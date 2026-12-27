@@ -228,8 +228,10 @@ pub struct Options {
 }
 impl Default for Options {
     fn default() -> Self {
-        let mut cg = cg::Options::default();
-        cg.artificial_cost = 1_200_000.;
+        let cg = cg::Options {
+            artificial_cost: 1_200_000.,
+            ..Default::default()
+        };
         Self {
             background_ils: None,
             integer_primal_termination: false,

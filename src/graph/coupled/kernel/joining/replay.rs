@@ -1,4 +1,7 @@
 //! Reconstruct paired objectives at the splits of a physical path.
+type JoinRecorder<'a> =
+    dyn FnMut(&CoupledLabelState, &CoupledLabelState) -> Result<Option<f64>> + 'a;
+
 use super::*;
 
 impl CoupledKernel {
@@ -126,9 +129,7 @@ impl CoupledKernel {
         arcs: &[usize],
         selected: Option<f64>,
         coefficient: Option<f64>,
-        mut recorder: Option<
-            &mut dyn FnMut(&CoupledLabelState, &CoupledLabelState) -> Result<Option<f64>>,
-        >,
+        mut recorder: Option<&mut JoinRecorder<'_>>,
     ) -> Result<Option<(f64, Option<f64>)>> {
         if !self.machine_paired_join_complete() {
             return Err(invalid("paired machine path unavailable"));

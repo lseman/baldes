@@ -223,10 +223,12 @@ impl<const D: usize> LabelingEngine<D> {
                         let arrival = projected
                             .map(|mut q| {
                                 if self.consumption_joins {
-                                    for r in 0..self.grid.dimensions {
-                                        q[r] = self.grid.upper[target][r]
+                                    for (r, resource) in
+                                        q[..self.grid.dimensions].iter_mut().enumerate()
+                                    {
+                                        *resource = self.grid.upper[target][r]
                                             + self.grid.lower[target][r]
-                                            - q[r];
+                                            - *resource;
                                     }
                                 }
                                 self.grid.bucket_id_checked(opposite_forward, target, q)

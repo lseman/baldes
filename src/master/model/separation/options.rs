@@ -78,10 +78,12 @@ impl CapacityCutConfig {
         self
     }
     pub fn new(demands: Vec<f64>, capacity: f64) -> Self {
-        let mut parameters = CapacityParameters::default();
         // GenericRCSPCapacityCutConstr's packing form, no Kohl resource.
-        parameters.complement_form = true;
-        parameters.use_two_path = false;
+        let parameters = CapacityParameters {
+            complement_form: true,
+            use_two_path: false,
+            ..Default::default()
+        };
         Self {
             demands,
             capacity,

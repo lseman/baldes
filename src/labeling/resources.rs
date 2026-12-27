@@ -14,8 +14,8 @@ impl<const D: usize> ScalarResourceKernel<D> {
         if g.resources.len() != D {
             return None;
         }
-        for r in 0..D {
-            q[r] = extend_resource(g, arc, r, q[r], forward)?;
+        for (r, resource) in q.iter_mut().enumerate() {
+            *resource = extend_resource(g, arc, r, *resource, forward)?;
         }
         Some(q)
     }
@@ -27,9 +27,9 @@ impl<const D: usize> ScalarResourceKernel<D> {
         mut q: [f64; D],
         forward: bool,
     ) -> Option<[f64; D]> {
-        for r in 0..D {
+        for (r, resource) in q.iter_mut().enumerate() {
             if r < g.resources.len() {
-                q[r] = extend_resource(g, arc, r, q[r], forward)?;
+                *resource = extend_resource(g, arc, r, *resource, forward)?;
             }
         }
         Some(q)

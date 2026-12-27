@@ -17,6 +17,10 @@ fn lattice(x: f64, unit: f64) -> bool {
     small(x / unit)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Borrow path data separately from the certificate work counter and deadline"
+)]
 fn coordinate_unit(
     initial: Window,
     bounds: Window,
@@ -150,13 +154,12 @@ impl CoupledKernel {
                 // Coordinate-lattice spacing alone does not prove source
                 // equivalence after that merge. Check the declared machine
                 // program independently instead of reusing its optimized min.
-                if !self.front_program_domain {
-                    match super::machine::source_feasibility(
+                if !self.front_program_domain
+                    && !super::machine::source_feasibility(
                         *initial, *bounds, increments, functions, path, work, deadline,
-                    )? {
-                        false => return Some((false, [0.; 2])),
-                        true => {}
-                    }
+                    )?
+                {
+                    return Some((false, [0.; 2]));
                 }
                 let (feasible, cost) = super::machine::raw(
                     *initial,

@@ -517,7 +517,6 @@ fn bounded_walks_reject_explicit_incidence_without_hard_elementarity() {
                 elem_sets: if index == 0 { vec![0] } else { vec![] },
                 packing_sets: if index == 0 { vec![0] } else { vec![] },
                 covering_sets: if index == 0 { vec![0] } else { vec![] },
-                ..Default::default()
             })
             .collect(),
         ..Default::default()

@@ -72,8 +72,10 @@ fn registered_mixed_networks_match_reference_roots_trees_and_singular_collection
                     None
                 };
                 if tree {
-                    let mut configured = ModelTreeOptions::default();
-                    configured.node = options;
+                    let mut configured = ModelTreeOptions {
+                        node: options,
+                        ..Default::default()
+                    };
                     // Mirror the reference's `ApplyStrongBranchingEvaluation`.
                     if case["strong_branching"] == true {
                         configured

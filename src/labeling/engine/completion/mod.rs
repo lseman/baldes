@@ -199,6 +199,10 @@ impl<const D: usize> LabelingEngine<D> {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Share the completion scan between feasibility and bound queries"
+    )]
     fn completion_exists_data<L: LabelData>(
         &self,
         g: &Graph<D>,

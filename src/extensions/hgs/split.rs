@@ -344,8 +344,8 @@ impl<'p> Split<'p> {
                         self.cli_split[j - 1].dnext
                     };
 
-                    let cost = distance as f64
-                        + self.cli_split[j].dx_0 as f64
+                    let cost = distance
+                        + self.cli_split[j].dx_0
                         + self.params.penalty_capacity.get()
                             * (load - self.params.vehicle_capacity).max(0) as f64;
 
@@ -450,8 +450,8 @@ impl<'p> Split<'p> {
                             self.cli_split[j - 1].dnext
                         };
 
-                        let cost = distance as f64
-                            + self.cli_split[j].dx_0 as f64
+                        let cost = distance
+                            + self.cli_split[j].dx_0
                             + self.params.penalty_capacity.get()
                                 * (load - self.params.vehicle_capacity).max(0) as f64;
 
@@ -555,9 +555,9 @@ impl<'p> Split<'p> {
         let load_diff = self.sum_load[j] - self.sum_load[i];
 
         self.potential[_k][i]
-            + dist_diff as f64
-            + self.cli_split[i + 1].d0_x as f64
-            + self.cli_split[j].dx_0 as f64
+            + dist_diff
+            + self.cli_split[i + 1].d0_x
+            + self.cli_split[j].dx_0
             + self.params.penalty_capacity.get()
                 * (load_diff - self.params.vehicle_capacity).max(0) as f64
     }
@@ -567,10 +567,10 @@ impl<'p> Split<'p> {
         let dist_diff = self.sum_distance[j + 1] - self.sum_distance[i + 1];
         let load_diff = self.sum_load[j] - self.sum_load[i];
 
-        self.potential[k][j] + self.cli_split[j + 1].d0_x as f64
+        self.potential[k][j] + self.cli_split[j + 1].d0_x
             > self.potential[k][i]
-                + self.cli_split[i + 1].d0_x as f64
-                + dist_diff as f64
+                + self.cli_split[i + 1].d0_x
+                + dist_diff
                 + self.params.penalty_capacity.get() * load_diff as f64
     }
 
@@ -578,11 +578,8 @@ impl<'p> Split<'p> {
     fn dominates_right(&self, i: usize, j: usize, k: usize) -> bool {
         let dist_diff = self.sum_distance[j + 1] - self.sum_distance[i + 1];
 
-        (self.potential[k][j] + self.cli_split[j + 1].d0_x as f64)
-            < (self.potential[k][i]
-                + self.cli_split[i + 1].d0_x as f64
-                + dist_diff as f64
-                + MY_EPSILON)
+        (self.potential[k][j] + self.cli_split[j + 1].d0_x)
+            < (self.potential[k][i] + self.cli_split[i + 1].d0_x + dist_diff + MY_EPSILON)
     }
 }
 

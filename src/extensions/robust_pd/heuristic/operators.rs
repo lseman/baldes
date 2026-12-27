@@ -210,7 +210,7 @@ impl Search<'_> {
                 }
                 let candidate = self.insert_nodes(&nodes, add, i, j);
                 if let Some(candidate) = self.build(candidate) {
-                    if best.as_ref().map_or(true, |b| candidate.travel < b.travel) {
+                    if best.as_ref().is_none_or(|b| candidate.travel < b.travel) {
                         best = Some(candidate);
                     }
                 }

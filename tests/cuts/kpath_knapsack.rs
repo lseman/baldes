@@ -176,7 +176,7 @@ fn decimal_capacity_cuts_preserve_exactly_feasible_pair_matchings() {
         assert_eq!(priced.columns[0].resources, vec![capacity]);
 
         let demands: Vec<_> = std::iter::once(0.)
-            .chain(std::iter::repeat(demand).take(16))
+            .chain(std::iter::repeat_n(demand, 16))
             .collect();
         let cycle: Vec<_> = (1..=16).map(|v| (vec![v, v % 16 + 1], 0.5)).collect();
         let matching: Vec<_> = (1..=16).step_by(2).map(|v| vec![v, v + 1]).collect();
@@ -204,7 +204,7 @@ fn decimal_capacity_cuts_preserve_exactly_feasible_pair_matchings() {
 #[test]
 fn decimal_capacity_cuts_still_separate_real_overload() {
     let demands: Vec<_> = std::iter::once(0.)
-        .chain(std::iter::repeat(0.100_000_1).take(16))
+        .chain(std::iter::repeat_n(0.100_000_1, 16))
         .collect();
     let columns: Vec<_> = (1..=16).map(|v| (vec![v, v % 16 + 1], 0.5)).collect();
     for complement in [false, true] {
@@ -1203,7 +1203,7 @@ fn root_master_with_kpath_cuts() {
             if u == v || (u == 0 && v == 4) {
                 continue;
             }
-            let d = if v < 4 { demands[v] } else { 0.0 };
+            let d = demands.get(v).copied().unwrap_or_default();
             let cost = match (u, v) {
                 (0, 1) | (1, 4) | (0, 2) | (2, 4) => 5.0,
                 (1, 2) | (2, 1) => 1.0,
@@ -1466,8 +1466,10 @@ fn knapsack_root_cuts_close_fractional_capacity_gap_and_survive_snapshot() {
                 assert_eq!(replay.master.status, Status::Optimal);
                 assert!((replay.master.lp - out.master.lp).abs() < 1e-8);
             }
-            let mut child_options = Options::default();
-            child_options.enumeration = enumerate.then(EnumerationOptions::default);
+            let child_options = Options {
+                enumeration: enumerate.then(EnumerationOptions::default),
+                ..Default::default()
+            };
             let child = out.snapshot.solve(child_options).unwrap();
             assert_eq!(child.master.status, Status::Optimal);
             assert!(child.cuts > 0);
@@ -1509,7 +1511,7 @@ fn check_knapsack_pricing_against_exhaustive_routes(exact: bool) {
             if seen & (1 << arc.head) != 0 {
                 continue;
             }
-            if let Some(next) = baldes::labeling::extend_resources(g, arc, &q, true) {
+            if let Some(next) = baldes::labeling::extend_resources(g, arc, q, true) {
                 visit(
                     g,
                     cuts,
@@ -1573,13 +1575,13 @@ fn check_knapsack_pricing_against_exhaustive_routes(exact: bool) {
             })
             .collect();
         for u in 0..5 {
-            for v in 1..=5 {
+            for (v, &load) in loads[..=5].iter().enumerate().skip(1) {
                 if u == v {
                     continue;
                 }
                 let cost = rng.uniform_i32(-5, 5) as f64;
                 let id = solver.graph.add_arc(u, v, cost).unwrap();
-                solver.graph.arc_mut(id).unwrap().consumption = loads[v].into();
+                solver.graph.arc_mut(id).unwrap().consumption = load.into();
             }
         }
         solver.cuts.knapsack_cuts = cuts;
@@ -1828,7 +1830,7 @@ fn min_cut_matches_exhaustive_directed_partitions() {
             let mut capacity = vec![vec![0.; n]; n];
             for (i, row) in capacity.iter_mut().enumerate() {
                 for (j, value) in row.iter_mut().enumerate() {
-                    if i != j && rng.next() % 3 == 0 {
+                    if i != j && rng.next().is_multiple_of(3) {
                         *value = (1 + rng.next() % 5) as f64;
                     }
                 }

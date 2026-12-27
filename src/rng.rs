@@ -121,6 +121,10 @@ impl Xoroshiro128Plus {
 
     /// Generate the next random u64.
     #[inline]
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "Public RNG API returns a word on every draw"
+    )]
     pub fn next(&mut self) -> u64 {
         let s0 = self.s0;
         let mut s1 = self.s1;

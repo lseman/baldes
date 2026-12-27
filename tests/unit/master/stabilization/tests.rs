@@ -62,10 +62,12 @@ fn retry_stop_uses_the_native_relative_and_absolute_zero_gate() {
 
 #[test]
 fn angle_increase_respects_the_near_one_relative_margin() {
-    let mut smoothing = DualPriceSmoothing::default();
-    smoothing.alpha = 0.9989989999001;
-    smoothing.center = vec![0.];
-    smoothing.pricing = vec![1.];
+    let mut smoothing = DualPriceSmoothing {
+        alpha: 0.9989989999001,
+        center: vec![0.],
+        pricing: vec![1.],
+        ..Default::default()
+    };
     smoothing.after_pricing(&Feedback {
         negative_columns: 1,
         subgradient_available: true,
@@ -216,10 +218,12 @@ fn automatic_direction_is_invalidated_before_pending_center_installation() {
 
 #[test]
 fn mispricing_retry_retains_the_first_angle() {
-    let mut smoothing = DualPriceSmoothing::default();
-    smoothing.center = vec![0.];
-    smoothing.pricing = vec![1.];
-    smoothing.active = true;
+    let mut smoothing = DualPriceSmoothing {
+        center: vec![0.],
+        pricing: vec![1.],
+        active: true,
+        ..Default::default()
+    };
     let mut feedback = Feedback {
         subgradient_available: true,
         negative_columns: 0,
@@ -257,9 +261,11 @@ fn effective_alpha_preserves_compiled_operation_order() {
 #[test]
 fn angle_threshold_is_independent_of_bound_tolerance() {
     for (angle, expected_alpha) in [(2e-12, 0.4), (-2e-12, 0.55), (5e-13, 0.5), (-5e-13, 0.5)] {
-        let mut smoothing = DualPriceSmoothing::default();
-        smoothing.center = vec![0., 0.];
-        smoothing.pricing = vec![1., 0.];
+        let mut smoothing = DualPriceSmoothing {
+            center: vec![0., 0.],
+            pricing: vec![1., 0.],
+            ..Default::default()
+        };
         assert!(!smoothing.after_pricing(&Feedback {
             subgradient_available: true,
             negative_columns: 1,
@@ -273,20 +279,22 @@ fn angle_threshold_is_independent_of_bound_tolerance() {
 
 #[test]
 fn row_remapping_compacts_pending_center_and_handles_short_maps() {
-    let mut smoothing = DualPriceSmoothing::default();
-    smoothing.center = vec![1., 2., 3., 4.];
-    smoothing.raw = vec![5., 6., 7., 8.];
-    smoothing.pricing = vec![9., 10., 11., 12.];
-    smoothing.subgradient = vec![13., 14., 15., 16.];
-    smoothing.angle_center = vec![17., 18., 19., 20.];
-    smoothing.senses = vec![
-        RowSense::Equal,
-        RowSense::LessEqual,
-        RowSense::GreaterEqual,
-        RowSense::Equal,
-    ];
-    smoothing.next_center = Some((vec![21., 22., 23., 24.], vec![25., 26., 27., 28.]));
-    smoothing.excluded_rows = vec![0, 1, 2, 3];
+    let mut smoothing = DualPriceSmoothing {
+        center: vec![1., 2., 3., 4.],
+        raw: vec![5., 6., 7., 8.],
+        pricing: vec![9., 10., 11., 12.],
+        subgradient: vec![13., 14., 15., 16.],
+        angle_center: vec![17., 18., 19., 20.],
+        senses: vec![
+            RowSense::Equal,
+            RowSense::LessEqual,
+            RowSense::GreaterEqual,
+            RowSense::Equal,
+        ],
+        next_center: Some((vec![21., 22., 23., 24.], vec![25., 26., 27., 28.])),
+        excluded_rows: vec![0, 1, 2, 3],
+        ..Default::default()
+    };
 
     smoothing.remap_rows(&[Some(0), None, Some(1)]);
 
@@ -314,8 +322,10 @@ fn resumed_automatic_schedule_continues_from_the_floored_previous_alpha() {
     // Native recordStabilizationInfo/setupStab: a resumed solve (cut round
     // or child node) starts at max(previous alpha, 0.5) in automatic mode.
     for (previous, expected) in [(0.55, 0.55), (0.25, 0.5), (0.5 - 5e-7, 0.5 - 5e-7)] {
-        let mut parent = DualPriceSmoothing::default();
-        parent.alpha = previous;
+        let parent = DualPriceSmoothing {
+            alpha: previous,
+            ..Default::default()
+        };
         let mut child = DualPriceSmoothing::default();
         child.inherit_center(&parent, 0);
         assert_eq!(child.alpha, expected);
@@ -338,11 +348,13 @@ fn resumed_automatic_schedule_continues_from_the_floored_previous_alpha() {
 fn active_smoothing_centers_on_the_priced_point_without_a_subgradient() {
     // Native updateOnLagrBoundChange centers participating rows on their
     // smoothed value whether or not a best pricing solution exists.
-    let mut smoothing = DualPriceSmoothing::default();
-    smoothing.center = vec![0., 0.];
-    smoothing.raw = vec![2., 3.];
-    smoothing.pricing = vec![1., 1.5];
-    smoothing.active = true;
+    let mut smoothing = DualPriceSmoothing {
+        center: vec![0., 0.],
+        raw: vec![2., 3.],
+        pricing: vec![1., 1.5],
+        active: true,
+        ..Default::default()
+    };
     smoothing.after_pricing(&Feedback {
         negative_columns: 0,
         subgradient_available: false,
@@ -357,10 +369,12 @@ fn active_smoothing_centers_on_the_priced_point_without_a_subgradient() {
 #[test]
 fn plain_smoothing_does_not_clamp_row_signs() {
     // recomputeSmoothedValue clamps only on its directional branch.
-    let mut smoothing = DualPriceSmoothing::default();
-    smoothing.center = vec![1.];
-    smoothing.raw = vec![1.];
-    smoothing.senses = vec![RowSense::LessEqual];
+    let mut smoothing = DualPriceSmoothing {
+        center: vec![1.],
+        raw: vec![1.],
+        senses: vec![RowSense::LessEqual],
+        ..Default::default()
+    };
     smoothing.publish(0.5, false);
     assert_eq!(smoothing.pricing, [1.]);
     let mut directional = DualPriceSmoothing::new(Parameters {
@@ -415,8 +429,10 @@ fn centre_without_subgradient_invalidates_the_direction() {
 #[test]
 fn smoothing_gate_uses_the_relative_and_absolute_zero_test() {
     for (alpha, active) in [(1e-6, false), (1e-6 + 1e-12, true)] {
-        let mut smoothing = DualPriceSmoothing::default();
-        smoothing.alpha = alpha;
+        let mut smoothing = DualPriceSmoothing {
+            alpha,
+            ..Default::default()
+        };
         smoothing.after_master(&[1.], &[RowSense::Equal], 0., 0, false);
         assert_eq!(smoothing.active, active, "{alpha}");
     }

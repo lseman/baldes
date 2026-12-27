@@ -164,9 +164,11 @@ impl PulseDigraph {
             p.time = t;
             let c = cost + self.arc_cost[i][uj];
             p.cost = c;
-            if !(t > self.due_date[uj] + 1e-6) {
+            if t.partial_cmp(&(self.due_date[uj] + 1e-6)) != Some(std::cmp::Ordering::Greater) {
                 let b = self.bucket(t);
-                if !(c + self.bound_at(uj, b) > p.best - 1e-6) {
+                if (c + self.bound_at(uj, b)).partial_cmp(&(p.best - 1e-6))
+                    != Some(std::cmp::Ordering::Greater)
+                {
                     p.visited.set(uj);
                     self.pulse(p, subset);
                     p.visited.reset(uj);
@@ -208,9 +210,13 @@ impl PulseDigraph {
                     best,
                     visited: Bits1024::default(),
                 };
-                if !(p.time > self.due_date[ui] + 1e-6) {
+                if p.time.partial_cmp(&(self.due_date[ui] + 1e-6))
+                    != Some(std::cmp::Ordering::Greater)
+                {
                     let b = self.bucket(p.time);
-                    if !(0.0 + self.bound_at(ui, b) > best - 1e-6) {
+                    if (0.0 + self.bound_at(ui, b)).partial_cmp(&(best - 1e-6))
+                        != Some(std::cmp::Ordering::Greater)
+                    {
                         self.pulse(&mut p, subset);
                         best = p.best;
                     }

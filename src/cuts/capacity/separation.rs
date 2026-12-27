@@ -1,3 +1,5 @@
+type SeparatedRow = (i32, i32, Vec<usize>, Vec<(i32, f64)>);
+
 use super::*;
 
 impl Separation {
@@ -22,12 +24,12 @@ impl Separation {
     }
 
     /// createCut: (rhs, complement type, set ids, variable weights).
-    pub(super) fn create_cut(&self, c: &Candidate) -> (i32, i32, Vec<usize>, Vec<(i32, f64)>) {
+    pub(super) fn create_cut(&self, c: &Candidate) -> SeparatedRow {
         let n = self.n;
         let mut inside = vec![];
         let mut outside = vec![];
         for i in 0..n {
-            if !(self.demands[i] > 1e-6) {
+            if self.demands[i].partial_cmp(&1e-6) != Some(std::cmp::Ordering::Greater) {
                 continue;
             }
             if c.test(i) {
@@ -80,10 +82,7 @@ impl Separation {
 
     /// separate: rounded flows from the columns, the generators in order, then
     /// stable ranking by violation. Returns (rhs, type, set ids, var weights).
-    pub(super) fn separate(
-        &mut self,
-        columns: &[(Vec<i32>, f64)],
-    ) -> Vec<(i32, i32, Vec<usize>, Vec<(i32, f64)>)> {
+    pub(super) fn separate(&mut self, columns: &[(Vec<i32>, f64)]) -> Vec<SeparatedRow> {
         self.statistics.calls += 1;
         let n = self.n;
         if n == 0 {
@@ -111,8 +110,8 @@ impl Separation {
                 } else {
                     n
                 };
-                self.graph.flow[previous][element] = self.graph.flow[previous][element] + value;
-                self.graph.flow[element][previous] = self.graph.flow[element][previous] + value;
+                self.graph.flow[previous][element] += value;
+                self.graph.flow[element][previous] += value;
                 elements.push(element);
                 previous = element;
             }

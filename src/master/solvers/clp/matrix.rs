@@ -1,5 +1,6 @@
 use super::super::sparse::{append_entries, count, ColumnBatch};
 use super::*;
+use crate::master::lp_master::{RemovalMaps, SparseRow};
 
 impl ClpMaster {
     /// Replace all current row bounds, preserving row identities and the basis.
@@ -67,10 +68,7 @@ impl ClpMaster {
     }
 
     /// Adds the rows in order with one Clp call.
-    pub fn add_rows(
-        &mut self,
-        rows: &[(RowSense, f64, &[(usize, f64)])],
-    ) -> Result<std::ops::Range<usize>> {
+    pub fn add_rows(&mut self, rows: &[SparseRow<'_>]) -> Result<std::ops::Range<usize>> {
         let first = self.rhs.len();
         if rows.is_empty() {
             return Ok(first..first);
@@ -402,11 +400,7 @@ impl ClpMaster {
 
     /// ClpMaster::remove_cuts: basic cut rows and their nonbasic artificials.
     /// The current solution stays available, compacted to the kept indices.
-    pub fn remove_cuts(
-        &mut self,
-        rows: &[usize],
-        columns: &[usize],
-    ) -> Result<(Vec<Option<usize>>, Vec<Option<usize>>)> {
+    pub fn remove_cuts(&mut self, rows: &[usize], columns: &[usize]) -> Result<RemovalMaps> {
         let solved = self.solved;
         let (rm, cm) = self.remove(rows, columns)?;
         if solved {
@@ -418,11 +412,7 @@ impl ClpMaster {
         Ok((rm, cm))
     }
 
-    pub fn remove(
-        &mut self,
-        rows: &[usize],
-        columns: &[usize],
-    ) -> Result<(Vec<Option<usize>>, Vec<Option<usize>>)> {
+    pub fn remove(&mut self, rows: &[usize], columns: &[usize]) -> Result<RemovalMaps> {
         fn mapping(size: usize, removed: &[usize]) -> Result<(Vec<Option<usize>>, Vec<i32>)> {
             let mut ids = removed.to_vec();
             ids.sort_unstable();

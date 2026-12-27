@@ -43,7 +43,7 @@ impl Separation {
                               out: &mut CandidateSet| {
             for &e in &comp_cols[idx].customers {
                 let d = self.demands.get(e).copied().unwrap_or(0.0);
-                if !(d > 1e-6) || !cand.test(e) {
+                if d.partial_cmp(&1e-6) != Some(std::cmp::Ordering::Greater) || !cand.test(e) {
                     continue;
                 }
                 if !(max_remove > *removed) || *count == 2 {
@@ -76,12 +76,13 @@ impl Separation {
                     weight += col.value;
                     for &e in &col.customers {
                         let d = self.demands.get(e).copied().unwrap_or(0.0);
-                        if !(d > 1e-6) || cand.test(e) {
+                        if d.partial_cmp(&1e-6) != Some(std::cmp::Ordering::Greater) || cand.test(e)
+                        {
                             continue;
                         }
                         cand.set(e);
                         component.set(e);
-                        demand = d + demand;
+                        demand += d;
                         count += 1;
                         for &c in &self.customer_columns[e] {
                             if column_visited.get(c).copied().unwrap_or(false) {

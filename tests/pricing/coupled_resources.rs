@@ -110,7 +110,7 @@ fn paired_waiting_cost_matches_native_join_at_every_split() {
             let kernel = graph.coupled_kernel().unwrap();
             assert_eq!(kernel.replay(&[0, 1]).unwrap(), Some(expected));
             let native = [expected, expected, 3. + 3. * f64::from(first_wait)];
-            for split in 0..=2 {
+            for (split, &reference) in native.iter().enumerate() {
                 let (mut f, mut b) = (kernel.root(true), kernel.root(false));
                 let mut cost = 0.;
                 for arc in 0..split {
@@ -125,7 +125,7 @@ fn paired_waiting_cost_matches_native_join_at_every_split() {
                 }
                 assert_eq!(
                     cost + kernel.join(&f, &b).unwrap().unwrap(),
-                    native[split],
+                    reference,
                     "waiting=({first_wait},{second_wait}), split={split}"
                 );
             }
@@ -206,7 +206,7 @@ fn paired_fractional_waiting_joins_match_native_capture() {
                 "{prepared:?}"
             );
             let kernel = graph.coupled_kernel().unwrap();
-            for split in 0..=2 {
+            for (split, &reference) in native.iter().enumerate() {
                 let (mut f, mut b) = (kernel.root(true), kernel.root(false));
                 let mut cost = 0.;
                 for arc in 0..split {
@@ -221,7 +221,7 @@ fn paired_fractional_waiting_joins_match_native_capture() {
                 }
                 assert_eq!(
                     (cost + kernel.join(&f, &b).unwrap().unwrap()).to_bits(),
-                    native[split],
+                    reference,
                     "raw waiting={raw:?}, split={split}"
                 );
             }
@@ -715,7 +715,7 @@ fn selection_simultaneous_loads_and_signed_cumulative_dependencies_match_tiny_pa
             x += increments[head];
             y += x;
             cost += -5. + x * weights[head];
-            feasible &= mask != 0 && load >= 0. && load <= 4. && y >= 0. && y <= 8.;
+            feasible &= mask != 0 && (0. ..=4.).contains(&load) && (0. ..=8.).contains(&y);
         }
         if feasible && cost < 0. {
             let arcs: Vec<_> = nodes

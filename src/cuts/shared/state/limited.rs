@@ -75,8 +75,7 @@ pub fn prepare_vertices<const D: usize>(
                 }
             }
         }
-        for vertex in 0..n {
-            let at = position[vertex];
+        for (vertex, &at) in position[..n].iter().enumerate() {
             if at < 0 {
                 continue;
             }
@@ -344,11 +343,11 @@ pub fn prepare_arcs<const D: usize>(
                 );
             }
         }
-        for support in 0..n {
+        for (support, incoming) in into[..n].iter().enumerate() {
             if !cut.support[support] {
                 continue;
             }
-            for &i in &into[support] {
+            for &i in incoming {
                 let a = &g.arcs[i];
                 let other = if forward { a.tail } else { a.head };
                 if cut.support[other] {

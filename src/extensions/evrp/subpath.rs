@@ -44,6 +44,10 @@ struct Generator<'a> {
 }
 
 impl Generator<'_> {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Recursive extension threads the current route state through a shared workspace"
+    )]
     fn extend(
         &mut self,
         ws: &mut Workspace,
@@ -54,7 +58,7 @@ impl Generator<'_> {
         reduced: f64,
         out: &mut Vec<Subpath>,
     ) -> std::result::Result<(), EvPricingStatus> {
-        if order.len() - 1 >= self.options.pricing.max_arcs {
+        if order.len() > self.options.pricing.max_arcs {
             return Ok(());
         }
         let at = *order.last().unwrap();
@@ -271,7 +275,7 @@ impl Problem {
                             || result
                                 .best_route
                                 .as_ref()
-                                .map_or(false, |r| reduced >= r.reduced_cost)
+                                .is_some_and(|r| reduced >= r.reduced_cost)
                         {
                             continue;
                         }
@@ -280,7 +284,7 @@ impl Problem {
                             let p = ws.arena[id];
                             let e = if p.a < 0.0 { p.hi } else { p.lo };
                             let t = p.value(e);
-                            if best.map_or(true, |b| t < b.2) {
+                            if best.is_none_or(|b| t < b.2) {
                                 best = Some((id, e, t));
                             }
                         }
@@ -315,7 +319,7 @@ impl Problem {
                         if result
                             .best_route
                             .as_ref()
-                            .map_or(true, |r| reduced_cost < r.reduced_cost)
+                            .is_none_or(|r| reduced_cost < r.reduced_cost)
                         {
                             result.best_route = Some(PricedRoute {
                                 charging: ChargingSolution { visits, schedule },

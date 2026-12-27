@@ -301,8 +301,7 @@ impl<'p> HGSLocalSearch<'p> {
                 self.nodes[start].next = first as i32;
 
                 let mut pred = first;
-                for i in 1..route.len() {
-                    let curr = route[i];
+                for &curr in route.iter().skip(1) {
                     self.nodes[curr].route_idx = r as i32;
                     self.nodes[curr].prev = pred as i32;
                     self.nodes[pred].next = curr as i32;

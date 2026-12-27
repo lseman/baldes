@@ -40,8 +40,10 @@ fn inherited_original_bound_closes_valid_integer_point_before_pricing() {
         output.snapshot.warm.bound = 1.;
         output.snapshot.warm.numerical_bound = 1.;
         output.snapshot.warm.certified_bound = 1.;
-        let mut options = Options::default();
-        options.integer_primal_termination = true;
+        let mut options = Options {
+            integer_primal_termination: true,
+            ..Default::default()
+        };
         options.cg.stabilize = false;
         options.cg.bound_mode = mode;
         options.preprocessing.enabled = false;
@@ -65,8 +67,10 @@ fn ordinary_root_lp_and_open_integer_gap_still_price() {
         let mut output = root();
         output.snapshot.warm.bound = bound;
         output.snapshot.warm.numerical_bound = bound;
-        let mut options = Options::default();
-        options.integer_primal_termination = enabled;
+        let mut options = Options {
+            integer_primal_termination: enabled,
+            ..Default::default()
+        };
         options.cg.stabilize = false;
         options.preprocessing.enabled = false;
         let resumed = output.snapshot.solve(options).unwrap();

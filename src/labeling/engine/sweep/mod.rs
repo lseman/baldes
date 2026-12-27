@@ -527,7 +527,8 @@ impl<'a, const D: usize> Sweep<'a, D> {
                         for position in 0..self.label_scratch.len() {
                             let index = self.label_scratch[position];
                             clock = clock.wrapping_add(1);
-                            if clock % 64 == 0 && started.elapsed() >= controls.time_limit {
+                            if clock.is_multiple_of(64) && started.elapsed() >= controls.time_limit
+                            {
                                 return Err(incomplete("pricing hard time limit exceeded"));
                             }
                             // usize::MAX denotes an unlimited label budget. In that
@@ -592,7 +593,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                                 arc,
                                                 from,
                                                 from.ancestry_id(index),
-                                                &mut self.coupled_workspace,
+                                                self.coupled_workspace,
                                             ),
                                     )
                                 }
@@ -614,7 +615,7 @@ impl<'a, const D: usize> Sweep<'a, D> {
                                         arc,
                                         from,
                                         from.id,
-                                        &mut self.coupled_workspace,
+                                        self.coupled_workspace,
                                     ),
                                 )
                             };

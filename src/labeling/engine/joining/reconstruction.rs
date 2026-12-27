@@ -88,7 +88,7 @@ impl<const D: usize> LabelingEngine<D> {
             if nodes.last().copied() != Some(a.tail as i32) {
                 return Err(invalid("broken labeling predecessor chain"));
             }
-            let extended = extend_resources(g, a, &q, true)
+            let extended = extend_resources(g, a, q, true)
                 .ok_or_else(|| incomplete(RESOURCE_REPLAY_MISMATCH))?;
             // Forward labels retain waiting imposed by jump arcs. Replaying
             // their arcs at earliest arrival would collapse distinct schedules.

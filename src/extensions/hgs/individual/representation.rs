@@ -16,8 +16,10 @@ impl<'p> Individual<'p> {
         let successors = vec![0; nb_clients + 1];
         let predecessors = vec![0; nb_clients + 1];
         let indivs_per_proximity = BTreeSet::new();
-        let mut my_cost_sol = CostSol::default();
-        my_cost_sol.penalized_cost = 1e30;
+        let my_cost_sol = CostSol {
+            penalized_cost: 1e30,
+            ..Default::default()
+        };
         Self {
             id: next_individual_id(),
             params,

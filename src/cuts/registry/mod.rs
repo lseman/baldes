@@ -1,5 +1,11 @@
 //! Cut registry, graph adapters, memory policies and route coefficients.
 //! Installs cut descriptors and replays coefficients with graph-local memory.
+type EndpointCache = (
+    usize,
+    std::collections::HashMap<(usize, usize), (usize, usize, i32)>,
+    Vec<(i32, usize, usize)>,
+);
+
 use super::{knapsack, kpath, rank_one::separation};
 use crate::core::options::Options;
 use crate::graph::Graph;
@@ -274,11 +280,7 @@ pub struct CutRegistry {
     /// Retained covering-search stream for successive separation rounds.
     covering_search_rng: crate::rng::GnuRand,
     /// Cached endpoint lookup and the exact arc identity it describes.
-    ends: std::cell::RefCell<(
-        usize,
-        std::collections::HashMap<(usize, usize), (usize, usize, i32)>,
-        Vec<(i32, usize, usize)>,
-    )>,
+    ends: std::cell::RefCell<EndpointCache>,
 }
 
 mod cloning;
@@ -286,9 +288,7 @@ mod incidence_registration;
 mod incidence_separator;
 pub use incidence_separator::IncidenceCutSeparator;
 
-fn physical_arcs<'a, const D: usize>(
-    g: &'a Graph<D>,
-) -> BTreeMap<(usize, usize), &'a crate::graph::Arc<D>> {
+fn physical_arcs<const D: usize>(g: &Graph<D>) -> BTreeMap<(usize, usize), &crate::graph::Arc<D>> {
     let mut by_ends: BTreeMap<(usize, usize), &crate::graph::Arc<D>> = BTreeMap::new();
     for a in &g.arcs {
         let slot = by_ends.entry((a.tail, a.head)).or_insert(a);

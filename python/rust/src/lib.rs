@@ -7,6 +7,8 @@ use pyo3::prelude::*;
 mod coupled;
 mod frontend;
 
+type RankOneCutInput = (Vec<(i32, i32)>, i32, i32, Vec<i32>, f64);
+
 fn run<T>(f: impl FnOnce() -> baldes::Result<T>) -> PyResult<T> {
     baldes::core::error::catch(f)
         .map_err(PyRuntimeError::new_err)?
@@ -396,10 +398,7 @@ impl Solver {
     /// minimization master (nonpositive for a binding packing row). A route with
     /// limited-memory coefficient ``alpha`` pays ``-dual * alpha``; the state
     /// resets on arcs outside the memory. An empty list removes all cuts.
-    fn set_rank_one_cuts(
-        &mut self,
-        cuts: Vec<(Vec<(i32, i32)>, i32, i32, Vec<i32>, f64)>,
-    ) -> PyResult<()> {
+    fn set_rank_one_cuts(&mut self, cuts: Vec<RankOneCutInput>) -> PyResult<()> {
         let solver = self.solver.get_mut().unwrap();
         let (vertices, arcs) = (solver.graph.vertices.len(), solver.graph.arcs.len());
         let mut rows = Vec::with_capacity(cuts.len());

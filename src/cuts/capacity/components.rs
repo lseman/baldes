@@ -42,7 +42,7 @@ impl Separation {
             for column in columns.iter_mut() {
                 for &vertex in &column.customers {
                     if self.demands[vertex] > 1e-6 && cut.test(vertex) {
-                        column.key = column.key - self.demands[vertex] / self.capacity;
+                        column.key -= self.demands[vertex] / self.capacity;
                     }
                 }
             }

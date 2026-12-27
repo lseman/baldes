@@ -18,7 +18,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
         let nwords = nbytes / 8 + (nbytes & 7 != 0) as usize;
         let mut byte_value_sums = vec![vec![0.0f64; 256]; nbytes];
         for g in 0..nbytes {
-            for mask in 0..256usize {
+            for (mask, sum) in byte_value_sums[g].iter_mut().enumerate() {
                 let mut v = 0.0;
                 for b in 0..8 {
                     if n <= 8 * g + b {
@@ -28,7 +28,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                         v += cols[column_indices[8 * g + b] as usize].value;
                     }
                 }
-                byte_value_sums[g][mask] = v;
+                *sum = v;
             }
         }
         let rows = num_rows.max(0) as usize;
@@ -113,20 +113,19 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
         if use_neighbours {
             mask = [u64::MAX; 16];
         }
-        for t in 0..numerators.len() {
+        for &numerator in numerators.iter() {
             candidates.clear();
             let collect = |masked: bool, candidates: &mut Vec<i32>, values: &[f64], mask: &Bits| {
                 let (mut min_value, mut max_value) = (f64::MAX, f64::MIN_POSITIVE);
-                for r in 0..self.num_rows as usize {
-                    let v = values[r];
+                for (r, &v) in values[..self.num_rows as usize].iter().enumerate() {
                     if v >= -1e-6 && (!masked || bit(mask, r)) {
                         max_value = if v > max_value { v } else { max_value };
                         min_value = if v < min_value { v } else { min_value };
                     }
                 }
                 let threshold = max_value - (max_value - min_value) * alpha - 1e-6;
-                for r in 0..self.num_rows as usize {
-                    if values[r] >= threshold && (!masked || bit(mask, r)) {
+                for (r, &value) in values[..self.num_rows as usize].iter().enumerate() {
+                    if value >= threshold && (!masked || bit(mask, r)) {
                         candidates.push(r as i32);
                     }
                 }
@@ -156,9 +155,9 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                 if cnt <= 0 {
                     continue;
                 }
-                let a = numerators[t] * cnt + accumulated[k];
+                let a = numerator * cnt + accumulated[k];
                 accumulated[k] = a;
-                if a >= denominator && a - cnt * numerators[t] < denominator {
+                if a >= denominator && a - cnt * numerator < denominator {
                     for &s in &col.packing_set_sequence {
                         values[s as usize] -= col.value;
                     }
@@ -178,19 +177,18 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
         let mut accumulated = vec![0i32; self.column_indices.len()];
         let mut values = self.row_values.clone();
         let mut candidates: Vec<i32> = vec![];
-        for t in 0..numerators.len() {
+        for &numerator in numerators.iter() {
             candidates.clear();
             let (mut min_value, mut max_value) = (f64::MAX, f64::MIN_POSITIVE);
-            for r in 0..self.num_rows as usize {
-                let v = values[r];
+            for &v in values[..self.num_rows as usize].iter() {
                 if v >= -1e-6 {
                     max_value = if v > max_value { v } else { max_value };
                     min_value = if v < min_value { v } else { min_value };
                 }
             }
             let threshold = (max_value - min_value) * alpha + min_value - 1e-6;
-            for r in 0..self.num_rows as usize {
-                if values[r] >= threshold {
+            for (r, &value) in values[..self.num_rows as usize].iter().enumerate() {
+                if value >= threshold {
                     candidates.push(r as i32);
                 }
             }
@@ -215,7 +213,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                         }
                     }
                 }
-                accumulated[k] = a + numerators[t];
+                accumulated[k] = a + numerator;
             }
         }
     }

@@ -19,8 +19,10 @@ fn windows(pairs: &[(f64, f64)]) -> Vec<Window> {
 }
 
 fn options(selection: bool) -> baldes::master::tree::ModelTreeOptions {
-    let mut options = baldes::master::tree::ModelTreeOptions::default();
-    options.time_limit = Duration::from_secs(30);
+    let mut options = baldes::master::tree::ModelTreeOptions {
+        time_limit: Duration::from_secs(30),
+        ..Default::default()
+    };
     options.node.cg.time_limit = options.time_limit;
     options.node.cg.stabilize = false;
     options.node.cg.artificial_cost = 1000.;
@@ -59,7 +61,7 @@ fn instance(n: usize, seed: u64) -> Instance {
         .map(|a| {
             points
                 .iter()
-                .map(|b| ((a.0 - b.0) as f64).hypot(a.1 - b.1).round() + 1.)
+                .map(|b| (a.0 - b.0).hypot(a.1 - b.1).round() + 1.)
                 .collect()
         })
         .collect();

@@ -27,6 +27,10 @@ impl<const D: usize> Enumeration<D> {
         Self::run_with_concatenation_limit(g, grid, controls, reverse, cuts, None, completion, None)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the completion filter and concatenation limit local to this search"
+    )]
     pub(crate) fn run_with_concatenation_limit<F: Fn(bool, &Label<D>) -> bool>(
         g: &Graph<D>,
         grid: &BucketGraph,
@@ -191,7 +195,7 @@ impl<const D: usize> Enumeration<D> {
                 return Err(invalid("invalid enumeration root elements"));
             }
             if let Some(c) = &cuts {
-                c.to_vertex(&mut root)?;
+                c.apply_vertex(&mut root)?;
             }
             roots.push(root);
         }
@@ -332,7 +336,7 @@ impl<const D: usize> Enumeration<D> {
                             };
                         }
                     }
-                    let Some(q) = extend_resources(g, physical, &q, direction) else {
+                    let Some(q) = extend_resources(g, physical, q, direction) else {
                         continue;
                     };
                     next.resources = q;
@@ -518,7 +522,7 @@ impl<const D: usize> Enumeration<D> {
                             state.custom_machine_enter_vertex();
                         }
                         if let Some(c) = &cuts {
-                            c.to_vertex(&mut next)?;
+                            c.apply_vertex(&mut next)?;
                         }
                         storage.insert(g, next, direction);
                     }
@@ -711,8 +715,8 @@ impl<const D: usize> Enumeration<D> {
                     .coordinates_with_paired(g, true, &f.resources, f.coupled_state.as_deref())
                     .ok_or_else(|| incomplete("paired enumeration coordinate is unavailable"))?;
                 if consumption {
-                    for r in 0..grid.dimensions {
-                        q[r] = grid.upper[vertex][r] + grid.lower[vertex][r] - q[r];
+                    for (r, resource) in q[..grid.dimensions].iter_mut().enumerate() {
+                        *resource = grid.upper[vertex][r] + grid.lower[vertex][r] - *resource;
                     }
                 }
                 let Some(k) = grid
@@ -807,7 +811,7 @@ impl<const D: usize> Enumeration<D> {
                         };
                         let bound = ordered_bound(candidate_key);
                         if if paired_sum {
-                            !(bound < controls.cutoff)
+                            bound.partial_cmp(&controls.cutoff) != Some(std::cmp::Ordering::Less)
                         } else {
                             bound >= controls.cutoff
                         } {

@@ -66,7 +66,7 @@ pub fn three_rows_cov_violated(
             if cnt == 0 {
                 continue;
             }
-            lhs[i] = (((cnt >> 1) + (cnt & 1)) as f64) * col.value + lhs[i];
+            lhs[i] += (((cnt >> 1) + (cnt & 1)) as f64) * col.value;
             if s.params.violation_tolerance > lhs[i] - 2.0 {
                 return true;
             }
@@ -101,7 +101,7 @@ pub fn four_rows_cov_violated(
             if c == 0 {
                 continue;
             }
-            lhs_a[i] = (ceil3(c) as f64) * col.value + lhs_a[i];
+            lhs_a[i] += (ceil3(c) as f64) * col.value;
             if s.params.violation_tolerance > lhs_a[i] - 2.0 {
                 return true;
             }
@@ -113,7 +113,7 @@ pub fn four_rows_cov_violated(
             if w == 0 {
                 continue;
             }
-            lhs_b[i] = (ceil3(w) as f64) * col.value + lhs_b[i];
+            lhs_b[i] += (ceil3(w) as f64) * col.value;
             if s.params.violation_tolerance > lhs_b[i] - 3.0 {
                 return true;
             }

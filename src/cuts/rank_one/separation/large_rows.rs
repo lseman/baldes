@@ -73,19 +73,21 @@ impl Separation {
                         let sets = [i, j, k, l];
                         let mut best = 0.0f64;
                         let mut best_pos = -1i32;
-                        for t in 0..4 {
+                        for (t, &set) in sets[..4].iter().enumerate() {
                             let mut lhs = 0.0;
                             for col in columns {
                                 let nz = |q: i32| (col.packing_set_count[q as usize] != 0) as u32;
-                                let cnt = nz(i) + nz(j) + nz(k) + nz(l) + nz(sets[t]);
-                                lhs = lhs + ((cnt / 3) as f64) * col.value;
+                                let cnt = nz(i) + nz(j) + nz(k) + nz(l) + nz(set);
+                                lhs += ((cnt / 3) as f64) * col.value;
                             }
                             if lhs > best {
                                 best_pos = t as i32;
                             }
                             best = if lhs > best { lhs } else { best };
                         }
-                        if !(best - 1.0 > self.params.violation_tolerance) {
+                        if (best - 1.0).partial_cmp(&self.params.violation_tolerance)
+                            != Some(std::cmp::Ordering::Greater)
+                        {
                             continue;
                         }
                         if !self.params.skip_subcut_checks
@@ -160,20 +162,23 @@ impl Separation {
                                 let perms = &self.table_178[mask];
                                 for t in 0..coefs.len() {
                                     let v = &mut lhs[perms[t] as usize];
-                                    *v = (coefs[t] as f64) * col.value + *v;
+                                    *v += (coefs[t] as f64) * col.value;
                                 }
                             }
                             let mut best = 0.0f64;
                             let mut best_perm = -1i64;
-                            for p in 0..self.permutations_130.len() {
+                            for (p, &score) in lhs[..self.permutations_130.len()].iter().enumerate()
+                            {
                                 let kind = self.vector_148[p] as usize;
-                                let v = lhs[p] / five_or_more_row_rhs(0, kind) - 1.0;
+                                let v = score / five_or_more_row_rhs(0, kind) - 1.0;
                                 if v > best {
                                     best_perm = p as i64;
                                 }
                                 best = if v > best { v } else { best };
                             }
-                            if !(best > self.params.violation_tolerance) {
+                            if best.partial_cmp(&self.params.violation_tolerance)
+                                != Some(std::cmp::Ordering::Greater)
+                            {
                                 continue;
                             }
                             let sets = vec![i, j, k, l, m];

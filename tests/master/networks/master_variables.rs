@@ -155,8 +155,10 @@ fn static_integer_values_survive_enumeration_mip_and_assignment_tree() {
         assert!((mip.mip.solution.unwrap().objective - 1.25).abs() < 1e-8);
         assert_eq!(mip.master_values, vec![(100, 1.)]);
     }
-    let mut config = baldes::master::tree::ModelTreeOptions::default();
-    config.node = options();
+    let config = baldes::master::tree::ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     let tree =
         baldes::master::tree::solve((triangle(), vec![optional_cover(1., true)]), config).unwrap();
     assert_eq!(tree.status, baldes::master::tree::TreeStatus::Optimal);
@@ -257,8 +259,10 @@ fn integer_domain_policy_proves_mixed_cover_contradiction_without_changing_defau
         model::solve_with_master_variables(triangle(), vec![variable.clone()], options()).unwrap();
     optimal(&root, 1.375);
     assert!(!root.snapshot.preprocessing_report().propagation.infeasible);
-    let mut config = baldes::master::tree::ModelTreeOptions::default();
-    config.node = options();
+    let mut config = baldes::master::tree::ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     config.node.preprocessing.integer_domains = true;
     let tree = baldes::master::tree::solve((triangle(), vec![variable]), config).unwrap();
     assert_eq!(tree.status, baldes::master::tree::TreeStatus::Infeasible);
@@ -302,8 +306,10 @@ fn mixed_mip_retains_a_feasible_fractional_continuous_master_value() {
         assert_eq!(mip.mip.solution.unwrap().objective, 1.125);
         assert_eq!(mip.master_values, vec![(9, 0.5)]);
     }
-    let mut config = baldes::master::tree::ModelTreeOptions::default();
-    config.node = options();
+    let mut config = baldes::master::tree::ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     config.node.preprocessing.integer_domains = true;
     let tree = baldes::master::tree::solve((triangle(), vec![variable]), config).unwrap();
     assert_eq!(tree.status, baldes::master::tree::TreeStatus::Optimal);

@@ -158,8 +158,10 @@ fn automatic_controller_measures_rows_updates_caps_and_keeps_warm_models_origina
 
 #[test]
 fn native_stabilization_depth_limit_is_strict_and_signed() {
-    let mut options = Options::default();
-    options.stabilization_max_tree_depth = 2;
+    let mut options = Options {
+        stabilization_max_tree_depth: 2,
+        ..Default::default()
+    };
     for (depth, active) in [(0, true), (1, true), (2, false), (3, false)] {
         options.node_depth = depth;
         assert_eq!(options.stabilization_active_at_depth(), active);

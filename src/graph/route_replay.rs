@@ -67,7 +67,7 @@ impl<const D: usize> lookup::ArcLookup<'_, D> {
                 {
                     return None;
                 }
-                q = extend_resources(g, arc, &q, true)?;
+                q = extend_resources(g, arc, q, true)?;
                 at = arc.head;
                 if at == g.source
                     || (at != g.sink && !visited.insert(at) && g.max_route_arcs().is_none())

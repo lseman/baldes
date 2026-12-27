@@ -401,10 +401,10 @@ impl<'a, 'p> Genetic<'a, 'p> {
             let mut best_feasible: Option<(f64, usize, usize)> = None;
             let mut best_any: Option<(f64, usize, usize)> = None;
             let mut consider = |cost: f64, route: usize, position: usize, feasible: bool| {
-                if best_any.map_or(true, |b| cost < b.0) {
+                if best_any.is_none_or(|b| cost < b.0) {
                     best_any = Some((cost, route, position));
                 }
-                if feasible && best_feasible.map_or(true, |b| cost < b.0) {
+                if feasible && best_feasible.is_none_or(|b| cost < b.0) {
                     best_feasible = Some((cost, route, position));
                 }
             };

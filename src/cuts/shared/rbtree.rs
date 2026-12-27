@@ -81,6 +81,7 @@ impl CandidateSet {
     /// Order caller-owned handles using the same unique-position search and
     /// red-black rebalancing as score-based candidates. This supports recovered
     /// tolerant predicates without imposing Rust sort's total-order contract.
+    #[cfg(any(feature = "clp", test))]
     pub(crate) fn insert_by(&mut self, value: usize, less: impl Fn(usize, usize) -> bool) -> bool {
         self.insert_with(0., 0, value, |a, b| less(a.2, b.2))
     }

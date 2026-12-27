@@ -100,15 +100,17 @@ fn master_heuristic_replays_residual_statics_and_original_costs_on_an_isolated_c
         routes: vec![route(&root, 0, false, 1.), route(&root, 1, false, 1.)],
         master_values: vec![(77, 2.)],
     };
-    let mut tree = ModelTreeOptions::default();
-    tree.master_heuristic = Some(MasterHeuristic::new("residual", move |input| {
-        assert_eq!(input.routes.len(), 2);
-        assert!(input
-            .routes
-            .iter()
-            .any(|r| r.route.network == 0 && r.quantity == 2.));
-        Ok(Some(candidate.clone()))
-    }));
+    let tree = ModelTreeOptions {
+        master_heuristic: Some(MasterHeuristic::new("residual", move |input| {
+            assert_eq!(input.routes.len(), 2);
+            assert!(input
+                .routes
+                .iter()
+                .any(|r| r.route.network == 0 && r.quantity == 2.));
+            Ok(Some(candidate.clone()))
+        })),
+        ..Default::default()
+    };
     let prepared = master_heuristic::prepare(&node, &tree, &HashMap::from([(0, 3.)])).unwrap();
     let child = prepared.node.unwrap();
     let witness = child.state.pricing_witness.as_ref().unwrap();
@@ -133,10 +135,12 @@ fn master_heuristic_fractional_routes_and_statics_replace_cut_input_without_beco
         ],
         master_values: vec![(77, 0.5)],
     };
-    let mut tree = ModelTreeOptions::default();
-    tree.master_heuristic = Some(MasterHeuristic::new("fractional", move |_| {
-        Ok(Some(candidate.clone()))
-    }));
+    let mut tree = ModelTreeOptions {
+        master_heuristic: Some(MasterHeuristic::new("fractional", move |_| {
+            Ok(Some(candidate.clone()))
+        })),
+        ..Default::default()
+    };
     tree.fixed_solution_separators
         .push(FixedSolutionSeparator::new("observe", |input| {
             assert_eq!(input.fixed_routes.len(), 1);
@@ -183,10 +187,12 @@ fn master_heuristic_invalid_or_declined_outputs_leave_an_empty_cut_map_and_paren
         Some(missing_route),
         Some(duplicate_static),
     ] {
-        let mut tree = ModelTreeOptions::default();
-        tree.master_heuristic = Some(MasterHeuristic::new("reject", move |_| {
-            Ok(candidate.clone())
-        }));
+        let tree = ModelTreeOptions {
+            master_heuristic: Some(MasterHeuristic::new("reject", move |_| {
+                Ok(candidate.clone())
+            })),
+            ..Default::default()
+        };
         let prepared = master_heuristic::prepare(&root.snapshot, &tree, &HashMap::new()).unwrap();
         assert!(prepared.node.is_none());
         assert!(prepared.routes.unwrap().is_empty());
@@ -206,8 +212,10 @@ fn master_heuristic_runs_before_cuts_and_zero_iteration_cg_in_ordinary_and_initi
 {
     let root = fixture();
     let events = Arc::new(Mutex::new(vec![]));
-    let mut tree = ModelTreeOptions::default();
-    tree.node = options();
+    let mut tree = ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     let callback_events = events.clone();
     let candidate = ResidualMasterSolution {
         routes: vec![route(&root, 0, false, 1.), route(&root, 1, false, 1.)],
@@ -224,8 +232,10 @@ fn master_heuristic_runs_before_cuts_and_zero_iteration_cg_in_ordinary_and_initi
             assert_eq!(input.residual_routes.len(), 1);
             Ok(vec![])
         }));
-    let mut config = DivingOptions::default();
-    config.node_limit = 1;
+    let config = DivingOptions {
+        node_limit: 1,
+        ..Default::default()
+    };
     tree.node.cg.time_limit = Duration::ZERO;
     let end = Instant::now() + Duration::from_secs(30);
     let mut early = None;
@@ -268,12 +278,14 @@ fn master_heuristic_runs_before_cuts_and_zero_iteration_cg_in_ordinary_and_initi
 #[test]
 fn master_heuristic_is_not_scheduled_by_greedy_or_ordinary_tree_evaluation() {
     let root = fixture();
-    let mut tree = ModelTreeOptions::default();
-    tree.node = options();
-    tree.greedy = true;
-    tree.master_heuristic = Some(MasterHeuristic::new("dive-only", |_| {
-        panic!("not a dive child")
-    }));
+    let tree = ModelTreeOptions {
+        node: options(),
+        greedy: true,
+        master_heuristic: Some(MasterHeuristic::new("dive-only", |_| {
+            panic!("not a dive child")
+        })),
+        ..Default::default()
+    };
     let result = root.snapshot.solve_tree(tree).unwrap();
     assert_eq!(result.incumbent, 3.);
     assert!(result.greedy_nodes > 0);
@@ -286,11 +298,13 @@ fn master_heuristic_retains_an_integer_candidate_even_when_child_cg_has_no_time_
         routes: vec![route(&root, 0, false, 1.), route(&root, 1, false, 1.)],
         master_values: vec![],
     };
-    let mut tree = ModelTreeOptions::default();
-    tree.node = options();
-    tree.master_heuristic = Some(MasterHeuristic::new("early", move |_| {
-        Ok(Some(candidate.clone()))
-    }));
+    let tree = ModelTreeOptions {
+        node: options(),
+        master_heuristic: Some(MasterHeuristic::new("early", move |_| {
+            Ok(Some(candidate.clone()))
+        })),
+        ..Default::default()
+    };
     let mut early = None;
     let evaluated = solve_child(
         &root.snapshot,
@@ -354,10 +368,12 @@ fn master_heuristic_loads_new_fractional_routes_before_cg_with_private_original_
         ],
         master_values: vec![],
     };
-    let mut tree = ModelTreeOptions::default();
-    tree.master_heuristic = Some(MasterHeuristic::new("load", move |_| {
-        Ok(Some(candidate.clone()))
-    }));
+    let tree = ModelTreeOptions {
+        master_heuristic: Some(MasterHeuristic::new("load", move |_| {
+            Ok(Some(candidate.clone()))
+        })),
+        ..Default::default()
+    };
     let prepared = master_heuristic::prepare(&root.snapshot, &tree, &HashMap::new()).unwrap();
     let child = prepared.node.unwrap();
     let tag = child.state.tags[&key];
@@ -398,28 +414,30 @@ fn master_heuristic_observes_signed_static_offsets_and_fixed_routes_to_complete_
         .unwrap()
         .1;
     let routes = vec![route(&root, 0, false, 1.), route(&root, 1, false, 1.)];
-    let mut tree = ModelTreeOptions::default();
-    tree.master_heuristic = Some(MasterHeuristic::new("signed-context", move |input| {
-        assert_eq!(input.fixed_routes.len(), 1);
-        assert_eq!(input.fixed_routes[0].route.network, 0);
-        assert_eq!(input.fixed_routes[0].quantity, 1.);
-        let coordinate = &input.master_variables[0];
-        assert_eq!(coordinate.id, 77);
-        assert_eq!(coordinate.cost, 2.);
-        assert!(coordinate.integer);
-        assert_eq!(coordinate.offset, -3.);
-        assert_eq!(
-            (coordinate.bounds.lower, coordinate.bounds.upper),
-            (-5., 11.)
-        );
-        assert_eq!(coordinate.value + coordinate.offset, old_original);
-        let residual = -2. - coordinate.offset;
-        assert!(residual >= coordinate.bounds.lower && residual <= coordinate.bounds.upper);
-        Ok(Some(ResidualMasterSolution {
-            routes: routes.clone(),
-            master_values: vec![(coordinate.id, residual)],
-        }))
-    }));
+    let tree = ModelTreeOptions {
+        master_heuristic: Some(MasterHeuristic::new("signed-context", move |input| {
+            assert_eq!(input.fixed_routes.len(), 1);
+            assert_eq!(input.fixed_routes[0].route.network, 0);
+            assert_eq!(input.fixed_routes[0].quantity, 1.);
+            let coordinate = &input.master_variables[0];
+            assert_eq!(coordinate.id, 77);
+            assert_eq!(coordinate.cost, 2.);
+            assert!(coordinate.integer);
+            assert_eq!(coordinate.offset, -3.);
+            assert_eq!(
+                (coordinate.bounds.lower, coordinate.bounds.upper),
+                (-5., 11.)
+            );
+            assert_eq!(coordinate.value + coordinate.offset, old_original);
+            let residual = -2. - coordinate.offset;
+            assert!(residual >= coordinate.bounds.lower && residual <= coordinate.bounds.upper);
+            Ok(Some(ResidualMasterSolution {
+                routes: routes.clone(),
+                master_values: vec![(coordinate.id, residual)],
+            }))
+        })),
+        ..Default::default()
+    };
     let prepared = master_heuristic::prepare(&node, &tree, &residuals).unwrap();
     let child = prepared.node.unwrap();
     let witness = child.state.pricing_witness.as_ref().unwrap();

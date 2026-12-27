@@ -523,7 +523,6 @@ fn limits_are_atomic_and_data_is_validated() {
         }
     )
     .is_err());
-    let mut p = p;
     p.travel_times[0][1] = f64::NAN;
     assert!(p.validate().is_err());
 }

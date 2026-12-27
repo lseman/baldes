@@ -120,7 +120,7 @@ pub(super) fn arc_children<const D: usize>(
                 .sum();
             if value >= 0.
                 && super::branching::fractional(value, tolerance)
-                && best.as_ref().map_or(true, |b| fraction_score(value) < b.0)
+                && best.as_ref().is_none_or(|b| fraction_score(value) < b.0)
             {
                 best = Some((fraction_score(value), w.network, ids, value));
             }
@@ -220,7 +220,7 @@ pub(super) fn selection_children<const D: usize>(
                 .sum();
             if value >= 0.
                 && super::branching::fractional(value, tolerance)
-                && best.as_ref().map_or(true, |b| fraction_score(value) < b.0)
+                && best.as_ref().is_none_or(|b| fraction_score(value) < b.0)
             {
                 best = Some((fraction_score(value), w.network, vertex, window, value));
             }
@@ -423,7 +423,7 @@ pub(super) fn conflict_children<const D: usize>(
                     continue;
                 }
                 let weight = a.2.min(b.2);
-                if best.map_or(true, |(w, _, _)| weight < w) {
+                if best.is_none_or(|(w, _, _)| weight < w) {
                     best = Some((weight, i, j));
                 }
             }

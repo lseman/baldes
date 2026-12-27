@@ -59,7 +59,7 @@ impl ProgressLog {
             result.arcs,
             self.started.elapsed().as_secs_f64()
         );
-        self.printed_latest = result.iterations == 1 || result.iterations % interval == 0;
+        self.printed_latest = result.iterations == 1 || result.iterations.is_multiple_of(interval);
         if self.printed_latest {
             let _ = writeln!(io::stderr().lock(), "{row}");
         }

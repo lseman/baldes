@@ -18,8 +18,10 @@ fn fixture() -> Problem<2> {
 
 #[test]
 fn residual_greedy_builds_and_replays_the_pair_before_root_column_generation() {
-    let mut options = ModelTreeOptions::default();
-    options.greedy = true;
+    let mut options = ModelTreeOptions {
+        greedy: true,
+        ..Default::default()
+    };
     options.node.cg.max_iterations = 1;
     let output = crate::master::tree::solve(fixture(), options).unwrap();
     assert_eq!(output.incumbent, 1., "{output:?}");
@@ -36,8 +38,10 @@ fn greedy_private_fixing_keeps_original_root_multiplicity_and_rows() {
     let (master, state, configured) =
         solve::prepare_with_seed_routes(fixture(), vec![], options, &[], &[], &[]).unwrap();
     let rhs = state.rhs.clone();
-    let mut tree = ModelTreeOptions::default();
-    tree.greedy = true;
+    let mut tree = ModelTreeOptions {
+        greedy: true,
+        ..Default::default()
+    };
     tree.node.cg.max_iterations = 1;
     // Exercise the public snapshot resume too; the base root remains reusable.
     let mut configured = configured;
@@ -78,9 +82,11 @@ fn registered_variable_shift_follows_associations_instead_of_physical_arc_count(
 
 #[test]
 fn zero_node_budget_does_not_start_the_initial_heuristic() {
-    let mut options = ModelTreeOptions::default();
-    options.greedy = true;
-    options.node_limit = 0;
+    let options = ModelTreeOptions {
+        greedy: true,
+        node_limit: 0,
+        ..Default::default()
+    };
     let output = crate::master::tree::solve(fixture(), options).unwrap();
     assert_eq!(output.greedy_nodes, 0);
     assert_eq!(output.pricing_calls, 0);
@@ -88,9 +94,11 @@ fn zero_node_budget_does_not_start_the_initial_heuristic() {
 
 #[test]
 fn greedy_does_not_hide_an_invalid_caller_initial_solution() {
-    let mut options = ModelTreeOptions::default();
-    options.greedy = true;
-    options.initial_solution = Some((0., vec![]));
+    let options = ModelTreeOptions {
+        greedy: true,
+        initial_solution: Some((0., vec![])),
+        ..Default::default()
+    };
     assert!(crate::master::tree::solve(fixture(), options)
         .unwrap_err()
         .message

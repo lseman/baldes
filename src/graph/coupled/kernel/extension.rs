@@ -144,7 +144,7 @@ impl CoupledKernel {
         forward: bool,
         route_filter: bool,
         reversal_union: bool,
-        workspace: &mut CoupledWorkspace,
+        _workspace: &mut CoupledWorkspace,
     ) -> Result<Option<(Box<CoupledLabelState>, f64)>> {
         if arc >= self.arc_count {
             return Err(invalid("unknown coupled resource arc"));
@@ -383,7 +383,7 @@ impl CoupledKernel {
             let mut prices = Vec::with_capacity(states.len());
             for (kernel, previous) in self.pricing_activities.iter().zip(states.iter()) {
                 let Some((value, _)) =
-                    kernel.extend_internal(previous, arc, forward, false, false, workspace)?
+                    kernel.extend_internal(previous, arc, forward, false, false, _workspace)?
                 else {
                     return Ok(None);
                 };

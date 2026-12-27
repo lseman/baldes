@@ -214,7 +214,7 @@ fn network_minimum<const D: usize>(
             }
             if let Some(tail) = distances[arc.tail] {
                 let candidate = add(tail, weights[a])?;
-                if distances[arc.head].map_or(true, |previous| candidate < previous) {
+                if distances[arc.head].is_none_or(|previous| candidate < previous) {
                     distances[arc.head] = Some(candidate);
                     changed = true;
                 }

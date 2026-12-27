@@ -21,7 +21,7 @@ fn check_scan<const PREFIX: bool, const FORWARD: bool, const RESOURCES: usize, c
                     key: 0.,
                     cost: 0.,
                     additional_cost: 0.,
-                    resources: resources.into(),
+                    resources,
                     hops: 1,
                     ng: if !use_ng || i == matching {
                         1
@@ -49,7 +49,7 @@ fn check_scan<const PREFIX: bool, const FORWARD: bool, const RESOURCES: usize, c
                 key: 2.,
                 cost: 0.,
                 additional_cost: 0.,
-                resources: [3.; 2].into(),
+                resources: [3.; 2],
                 hops: 1,
                 ng: 2,
             });
@@ -85,12 +85,12 @@ fn backward_disposable_dominance_subtracts_before_comparing() {
         key: -1.,
         cost: -1.,
         additional_cost: 0.,
-        resources: [-EPSILON, 0.].into(),
+        resources: [-EPSILON, 0.],
         hops: 1,
         ng: 0,
     };
     let b = HotLabel {
-        resources: [f64::from_bits(1), 0.].into(),
+        resources: [f64::from_bits(1), 0.],
         ..a
     };
     assert!(LabelStorage::dominates_hot(
@@ -107,18 +107,18 @@ fn backward_disposable_dominance_subtracts_before_comparing() {
     let mut suffix = HotColumns::default();
     for i in 0..9 {
         prefix.push(if i == 8 {
-            a.clone()
+            a
         } else {
             HotLabel {
-                resources: [-100., 0.].into(),
+                resources: [-100., 0.],
                 ..a
             }
         });
         suffix.push(if i == 8 {
-            b.clone()
+            b
         } else {
             HotLabel {
-                resources: [100., 0.].into(),
+                resources: [100., 0.],
                 ..b
             }
         });
@@ -247,14 +247,11 @@ fn empty_cut_dominance_does_not_load_cold_words() {
         key: 0.,
         cost: -2.,
         additional_cost: 0.,
-        resources: [0.; 2].into(),
+        resources: [0.; 2],
         hops: 1,
         ng: 0,
     };
-    let b = HotLabel {
-        cost: -1.,
-        ..a.clone()
-    };
+    let b = HotLabel { cost: -1., ..a };
     for cost in [-2., -1., -1. + EPSILON, f64::NAN] {
         a.cost = cost;
         let mut gap = (a.cost - b.cost) + (a.additional_cost - b.additional_cost);

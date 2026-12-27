@@ -1,3 +1,5 @@
+type BitsetKernel = fn(&[u64], &[(i32, i32)], &[Vec<u64>], &mut [Vec<u64>]);
+
 use super::*;
 
 #[test]
@@ -32,7 +34,7 @@ fn measure_accumulation_dispatch() {
         let bits = vec![0x123456789abcdef0; n];
         let states = vec![vec![0xfedcba9876543210; n]; 8];
         let changes: Vec<_> = (0..8).map(|i| (i, i % 3)).collect();
-        let measure = |kernel: fn(&[u64], &[(i32, i32)], &[Vec<u64>], &mut [Vec<u64>])| {
+        let measure = |kernel: BitsetKernel| {
             let mut target = vec![vec![0; n]; 3];
             let started = Instant::now();
             for _ in 0..100_000 {

@@ -162,12 +162,14 @@ impl SolveOptions {
         if self.network_share_inactive_columns && !self.tree {
             return Err(invalid("network_share_inactive_columns requires tree=true"));
         }
-        let mut options = Options::default();
-        options.search_inactive_columns = self.network_search_inactive_columns;
-        options.variable_boxes = self.variable_boxes.clone();
-        options.network_pricing_schedule = self.network_pricing_schedule;
-        options.network_unpromising_limit = self.network_unpromising_limit;
-        options.network_promising_limit = self.network_promising_limit;
+        let mut options = Options {
+            search_inactive_columns: self.network_search_inactive_columns,
+            variable_boxes: self.variable_boxes.clone(),
+            network_pricing_schedule: self.network_pricing_schedule,
+            network_unpromising_limit: self.network_unpromising_limit,
+            network_promising_limit: self.network_promising_limit,
+            ..Default::default()
+        };
         options.cg.proximal = self.proximal.clone();
         options.synchronized_services = self.synchronized_services.clone();
         if self.enumerated_mip && (!self.tree || !cfg!(feature = "highs")) {

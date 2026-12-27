@@ -151,8 +151,10 @@ fn visited_unknown_origin_keeps_adapter_flat_admission() {
 #[test]
 fn explicit_family_identity_retains_first_registration_even_if_its_first_member_is_absent() {
     let (_, mut options) = scalar_aggregates();
-    let mut selection = crate::master::model::BranchSelection::default();
-    selection.family = "originals".into();
+    let selection = crate::master::model::BranchSelection {
+        family: "originals".into(),
+        ..Default::default()
+    };
     options
         .branching_registry
         .branch_selection

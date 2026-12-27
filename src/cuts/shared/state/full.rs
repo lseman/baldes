@@ -95,7 +95,7 @@ fn prepare_full_memory_with_layout<const D: usize>(
         let cut = &cuts[rows[0]];
         let mut cost = 0.0;
         for &row in rows {
-            cost = cost + cuts[row].dual;
+            cost += cuts[row].dual;
         }
         let bits = lim_memory_bits(cut.denominator);
         if position % 32 + bits > 31 {
@@ -118,12 +118,12 @@ fn prepare_full_memory_with_layout<const D: usize>(
         for &row in rows {
             next.row_to_field[row] = f.index;
         }
-        for vertex in 0..vertices {
+        for (vertex, table) in vertex_tables[..vertices].iter_mut().enumerate() {
             let increment = cut.vertex_coefficient[vertex];
             if increment == 0 {
                 continue;
             }
-            vertex_tables[vertex].push(VertexSupport {
+            table.push(VertexSupport {
                 mask: f.mask,
                 denominator: f.denominator,
                 word: f.word,
@@ -148,7 +148,7 @@ fn prepare_full_memory_with_layout<const D: usize>(
         let cut = &kpath[rows[0]];
         let mut cost = 0.0;
         for &row in rows {
-            cost = cost + kpath[row].dual;
+            cost += kpath[row].dual;
         }
         let f = FullField {
             mask: 1,
@@ -238,10 +238,10 @@ pub fn full_memory_concatenation_cost(
         let sum = a.wrapping_add(b) as i32;
         if f.covering {
             if -f.denominator <= sum {
-                cost = cost - f.cost;
+                cost -= f.cost;
             }
         } else if f.denominator <= sum {
-            cost = cost + f.cost;
+            cost += f.cost;
         }
     }
     cost
@@ -334,7 +334,7 @@ pub fn enumerated_path_cut_cost(
         // when integer division yields zero. The addition is observable for
         // signed zero and must follow the retained-path update order.
         if coefficient != 0 || (cut.type2 && sum != 0) {
-            cost = cost + coefficient as f64 * cut.dual;
+            cost += coefficient as f64 * cut.dual;
         }
     }
     for cut in kpath {
@@ -342,7 +342,7 @@ pub fn enumerated_path_cut_cost(
             .iter()
             .any(|&v| cut.support.get(v).copied().unwrap_or(false))
         {
-            cost = cost + cut.dual;
+            cost += cut.dual;
         }
     }
     cost

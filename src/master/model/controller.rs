@@ -1,4 +1,6 @@
 //! Model adapter for column generation, separation and pricing checkpoints.
+type EnumerationCheckpoint = (Vec<NetworkRoute>, Vec<(i32, usize)>, Instant);
+
 use super::*;
 use crate::master::LpMaster;
 
@@ -11,7 +13,7 @@ pub(super) struct ColumnGenerationController<
     pub(super) search_inactive_columns: bool,
     pub(super) artificial_penalty: Option<f64>,
     pub(super) enumeration_options: Option<EnumerationOptions>,
-    pub(super) enumeration_checkpoint: Option<(Vec<NetworkRoute>, Vec<(i32, usize)>, Instant)>,
+    pub(super) enumeration_checkpoint: Option<EnumerationCheckpoint>,
     pub(super) removed_columns: Vec<usize>,
     pub(super) trust_preprocessing_infeasibility: bool,
     pub(super) allow_objective_fixing: bool,
@@ -90,7 +92,7 @@ impl<const D: usize> cg::Controller<ClpMaster> for ColumnGenerationController<D>
             if state
                 .pricing_witness
                 .as_ref()
-                .map_or(true, |old| witness.0 < old.0)
+                .is_none_or(|old| witness.0 < old.0)
             {
                 state.pricing_witness = Some(witness);
             }
@@ -479,7 +481,7 @@ impl<const D: usize> cg::Controller<ClpMaster> for ColumnGenerationController<D>
                 if state
                     .pricing_witness
                     .as_ref()
-                    .map_or(true, |old| solution.objective < old.0)
+                    .is_none_or(|old| solution.objective < old.0)
                 {
                     state.pricing_witness = Some((
                         solution.objective,
@@ -725,7 +727,7 @@ impl<const D: usize> ColumnGenerationController<D> {
                 if restored_state
                     .pricing_witness
                     .as_ref()
-                    .map_or(true, |old| witness.0 < old.0)
+                    .is_none_or(|old| witness.0 < old.0)
                 {
                     restored_state.pricing_witness = Some(witness.clone());
                 }

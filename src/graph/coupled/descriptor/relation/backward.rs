@@ -462,7 +462,7 @@ impl PairedFrontOperations {
                             break;
                         }
                     }
-                    value = value - (slope * (right - previous));
+                    value -= slope * (right - previous);
                     if k > 1 {
                         k -= 1;
                         right = pairs[k].1;
@@ -492,7 +492,7 @@ impl PairedFrontOperations {
                             break;
                         }
                         j -= 1;
-                        scanned = scanned - ((pairs[j + 1].1 - pairs[j].1) * pairs[j + 1].0);
+                        scanned -= (pairs[j + 1].1 - pairs[j].1) * pairs[j + 1].0;
                         line = value - ((right - pairs[j].1) * rate);
                     }
                 }
@@ -584,6 +584,10 @@ impl PairedFrontOperations {
 
     /// Run the recovered full-window waiting case and the subsequent
     /// composition, difference and key stages with one shared deadline.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn machine_backward_wait_finish(
         upper_front: &PreparedSlopeFunction,
         waiting_rate: i32,
@@ -663,6 +667,10 @@ impl PairedFrontOperations {
     /// Complete the recovered composition, difference, and key stages from
     /// an already constructed backward waiting envelope. Unsupported stages
     /// remain unknown; the result does not certify a source route or bound.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn machine_backward_finish(
         envelope: &PreparedSlopeFunction,
         waiting_bits: u64,
@@ -687,6 +695,10 @@ impl PairedFrontOperations {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Mirror the backward finish inputs for the pair representation"
+    )]
     pub(super) fn machine_backward_finish_pairs(
         envelope: &[(f64, f64)],
         waiting_bits: u64,
@@ -898,6 +910,10 @@ impl PairedFrontOperations {
 
     /// Run the bounded backward preflight, lower filter and upper minimum.
     /// The result is an intermediate machine vector, not a route certificate.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn machine_backward_initial_bounds(
         front: &SlopeFront,
         waiting_lower: f64,

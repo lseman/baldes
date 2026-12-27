@@ -27,7 +27,9 @@ impl Separation {
                 }
                 for k in j + 1..n {
                     let approx = vij + pv[i][k] + pv[j][k];
-                    if !(approx - 1.0 > self.params.violation_tolerance) {
+                    if (approx - 1.0).partial_cmp(&self.params.violation_tolerance)
+                        != Some(std::cmp::Ordering::Greater)
+                    {
                         continue;
                     }
                     let mut lhs = 0.0;
@@ -38,7 +40,9 @@ impl Separation {
                             lhs += col.value;
                         }
                     }
-                    if !(lhs - 1.0 > self.params.violation_tolerance) {
+                    if (lhs - 1.0).partial_cmp(&self.params.violation_tolerance)
+                        != Some(std::cmp::Ordering::Greater)
+                    {
                         continue;
                     }
                     let cut = self.candidate(
@@ -66,9 +70,11 @@ impl Separation {
                     for col in columns {
                         let cc = &col.covering_set_count;
                         let sum = cc[j] + cc[i] + cc[k] + 1;
-                        lhs = ((sum / 2) as f64) * col.value + lhs;
+                        lhs += ((sum / 2) as f64) * col.value;
                     }
-                    if !(2.0 - lhs > self.params.violation_tolerance) {
+                    if (2.0 - lhs).partial_cmp(&self.params.violation_tolerance)
+                        != Some(std::cmp::Ordering::Greater)
+                    {
                         continue;
                     }
                     let cut = self.candidate(

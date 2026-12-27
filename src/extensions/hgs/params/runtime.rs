@@ -72,9 +72,9 @@ impl Params {
 
         // Ensure penalties stay in reasonable bounds
         self.penalty_capacity
-            .set(self.penalty_capacity.get().max(0.1).min(1000.0));
+            .set(bounded_penalty(self.penalty_capacity.get()));
         self.penalty_time_warp
-            .set(self.penalty_time_warp.get().max(0.1).min(1000.0));
+            .set(bounded_penalty(self.penalty_time_warp.get()));
 
         // Penalty booster: if no feasible solutions, increase penalties faster
         if num_feasible == 0 && self.config.penalty_booster > 0.0 {
@@ -97,5 +97,12 @@ impl Params {
             self.penalty_capacity.get(),
             self.penalty_time_warp.get(),
         )
+    }
+}
+fn bounded_penalty(value: f64) -> f64 {
+    if value.is_nan() {
+        0.1
+    } else {
+        value.clamp(0.1, 1000.0)
     }
 }

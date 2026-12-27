@@ -122,7 +122,12 @@ impl KPathPreparation {
                 let e = ids
                     .first()
                     .copied()
-                    .filter(|&e| e >= 0 && (e as usize) < n && !(1e-6 > self.demands[e as usize]))
+                    .filter(|&e| {
+                        e >= 0
+                            && (e as usize) < n
+                            && (1e-6).partial_cmp(&(self.demands[e as usize]))
+                                != Some(std::cmp::Ordering::Greater)
+                    })
                     .map_or(n, |e| e as usize);
                 if let Some(slot) = usize::try_from(v.id).ok().and_then(|v| elements.get_mut(v)) {
                     *slot = e as i32;

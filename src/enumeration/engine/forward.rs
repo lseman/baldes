@@ -73,7 +73,7 @@ impl<const D: usize> Enumeration<D> {
             return Err(invalid("invalid source elementarity sets"));
         }
         if let Some(c) = &cuts {
-            c.to_vertex(&mut root)?;
+            c.apply_vertex(&mut root)?;
         }
         labels.insert(g, root, true);
         let step = controls.label_limit / 50;
@@ -182,7 +182,7 @@ impl<const D: usize> Enumeration<D> {
                         q[slot] = q[slot].max(grid.forward.corners[v][jump][r]);
                     }
                 }
-                let Some(q) = extend_resources(g, physical, &q, true) else {
+                let Some(q) = extend_resources(g, physical, q, true) else {
                     continue;
                 };
                 next.resources = q;
@@ -216,7 +216,7 @@ impl<const D: usize> Enumeration<D> {
                     }
                 }
                 if let Some(c) = &cuts {
-                    c.to_vertex(&mut next)?;
+                    c.apply_vertex(&mut next)?;
                 }
                 if next.vertex == g.sink {
                     if let (Some(branching), Some(state)) = (branching, &next.branch_state) {

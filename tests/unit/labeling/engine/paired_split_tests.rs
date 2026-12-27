@@ -183,7 +183,7 @@ fn paired_bucket_splitting_matches_signed_multisegment_split_extension_objective
     // anchor. Actual reference extension recomputes this literal tail key.
     let tail_key = 3. + (4. - 2.000002) * -2.;
     assert_eq!(result.minimum_reduced_cost, -2. + tail_key);
-    let middle_key = 4. + (2.000002 - 1.) * -1.;
+    let middle_key = 4. + -(2.000002 - 1.);
     let expected = [tail_key, middle_key, 4.];
     assert_eq!(result.columns.len(), expected.len());
     for (route, dependent) in result.columns.iter().zip(expected) {

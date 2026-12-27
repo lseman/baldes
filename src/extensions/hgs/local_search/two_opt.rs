@@ -27,12 +27,12 @@ impl<'p> HGSLocalSearch<'p> {
         let x_cour = self.nodes[x].cour as usize;
         let y_cour = self.nodes[y].cour as usize;
 
-        let mut cost = (self.params.time_cost.get(u_cour, v_cour)
+        let mut cost = self.params.time_cost.get(u_cour, v_cour)
             + self.params.time_cost.get(x_cour, y_cour)
             - self.params.time_cost.get(u_cour, x_cour)
             - self.params.time_cost.get(v_cour, y_cour)
             + self.nodes[v].cumulated_reversal_distance
-            - self.nodes[x].cumulated_reversal_distance) as f64;
+            - self.nodes[x].cumulated_reversal_distance;
 
         let r_u = self.nodes[u].route_idx as usize;
         if !self.route_has_tw_violation(r_u) && cost > self.delta_limit() {
@@ -104,10 +104,10 @@ impl<'p> HGSLocalSearch<'p> {
         let x_cour = self.nodes[x].cour as usize;
         let y_cour = self.nodes[y].cour as usize;
 
-        let mut cost_supp_u = (self.params.time_cost.get(u_cour, y_cour)
-            - self.params.time_cost.get(u_cour, x_cour)) as f64;
-        let mut cost_supp_v = (self.params.time_cost.get(v_cour, x_cour)
-            - self.params.time_cost.get(v_cour, y_cour)) as f64;
+        let mut cost_supp_u =
+            self.params.time_cost.get(u_cour, y_cour) - self.params.time_cost.get(u_cour, x_cour);
+        let mut cost_supp_v =
+            self.params.time_cost.get(v_cour, x_cour) - self.params.time_cost.get(v_cour, y_cour);
 
         let r_u = self.nodes[u].route_idx as usize;
         let r_v = self.nodes[v].route_idx as usize;

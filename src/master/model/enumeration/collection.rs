@@ -1,17 +1,19 @@
 //! Collect complete or cost-bounded route universes under shared budgets.
+type CollectedRoutes = (Vec<NetworkRoute>, Vec<(i32, usize)>);
+
 use super::*;
 
 pub(in crate::master::model) fn collect_routes<const D: usize>(
     state: &State<D>,
     options: &EnumerationOptions,
-) -> std::result::Result<(Vec<NetworkRoute>, Vec<(i32, usize)>), String> {
+) -> std::result::Result<CollectedRoutes, String> {
     collect_routes_with_plan(state, options, None)
 }
 pub(super) fn collect_routes_with_plan<const D: usize>(
     state: &State<D>,
     options: &EnumerationOptions,
     plan: Option<&[super::super::bounds::NetworkCutoff]>,
-) -> std::result::Result<(Vec<NetworkRoute>, Vec<(i32, usize)>), String> {
+) -> std::result::Result<CollectedRoutes, String> {
     let deadline = Instant::now()
         .checked_add(options.time_limit)
         .ok_or("enumeration deadline overflow")?
@@ -78,8 +80,7 @@ pub(super) fn collect_routes_with_plan<const D: usize>(
         let relaxed = (graph.has_coupled_resources()
             || graph
                 .resources
-                .iter()
-                .any(|r| *r == crate::graph::ResourceKind::Equality))
+                .contains(&crate::graph::ResourceKind::Equality))
         .then(|| -> Result<_> {
             let mut relaxed = graph.clone();
             relaxed

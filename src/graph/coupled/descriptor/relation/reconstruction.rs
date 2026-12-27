@@ -49,6 +49,10 @@ impl PairedFrontOperations {
     }
 
     /// Reconstruct with original waiting rates and the resource diagnostic level.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn machine_reconstruct_backward_path_with_rates_and_debug(
         history: &MachinePathHistory,
         steps: &[(usize, MachineBackwardInputs<'_>)],

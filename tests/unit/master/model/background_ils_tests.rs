@@ -189,8 +189,10 @@ fn cancelled_or_expired_jobs_do_not_run_the_engine() {
 fn collection_reprices_and_rejects_routes_after_live_arc_fixing() {
     let (_, graph, _, routes) = fixture();
     let problem = Problem::set_partitioning(graph.as_ref().clone(), 2.).unwrap();
-    let mut options = Options::default();
-    options.gap_enumeration = false;
+    let options = Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     let (_, mut state, _) =
         solve::prepare_with_seed_routes(problem, vec![], options, &[], &[], &[]).unwrap();
     let route = routes[0].clone();
@@ -211,8 +213,10 @@ fn collection_reprices_and_rejects_routes_after_live_arc_fixing() {
 fn worker_reuses_one_thread_and_recovers_from_empty_results() {
     let (config, graph, _, routes) = fixture();
     let problem = Problem::set_partitioning(graph.as_ref().clone(), 2.).unwrap();
-    let mut options = Options::default();
-    options.gap_enumeration = false;
+    let options = Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     let (_, mut state, options) =
         solve::prepare_with_seed_routes(problem, vec![], options, &[], &[], &routes).unwrap();
     let mut worker = Worker::new(config).unwrap();

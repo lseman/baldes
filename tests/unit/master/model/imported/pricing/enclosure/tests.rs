@@ -44,7 +44,7 @@ fn enclosures_match_independent_integer_rationals() {
 }
 #[test]
 fn full_mantissa_products_enclose_exact_104_bit_rationals() {
-    let mut rng = crate::rng::Xoroshiro128Plus::from_seed(0x5035_104_u64);
+    let mut rng = crate::rng::Xoroshiro128Plus::from_seed(0x0503_5104_u64);
     for _ in 0..5_000 {
         let seed = rng.next();
         let a = f64::from_bits((1023_u64 << 52) | (seed & ((1_u64 << 52) - 1)));

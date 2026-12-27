@@ -16,6 +16,10 @@ impl Separation {
         self.preprocessed[graph as usize].as_ref().unwrap()
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Construct a candidate directly from the separated row and its coefficients"
+    )]
     pub(super) fn candidate(
         &mut self,
         rhs: f64,

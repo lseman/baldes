@@ -111,7 +111,7 @@ impl<'a> CostPruning<'a> {
                 budget.spend(1)?;
                 if let Some(tail) = suffix[arc.head] {
                     let value = add_down(cost, tail).ok_or(PathDomainFailure::Arithmetic)?;
-                    if next[arc.tail].map_or(true, |old| value < old) {
+                    if next[arc.tail].is_none_or(|old| value < old) {
                         next[arc.tail] = Some(value);
                     }
                 }

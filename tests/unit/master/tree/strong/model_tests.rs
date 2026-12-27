@@ -1659,8 +1659,10 @@ fn multiway_trial_order_keeps_ties_and_screen_generator_order() {
 
 #[test]
 fn heuristic_trial_disables_cut_rounds_fixing_and_enumeration_locally() {
-    let mut node = Options::default();
-    node.integer_primal_termination = true;
+    let mut node = Options {
+        integer_primal_termination: true,
+        ..Default::default()
+    };
     node.cg.min_cut_rounds = 2;
     node.cg.max_cut_rounds = 50;
     node.separation.rank_one.min_rounds_before_stop_by_sp = 2;
@@ -1704,12 +1706,16 @@ fn phase_exactness_can_be_disabled_independently_of_pricing_floor() {
     assert!(phase.is_exact());
     phase.exact = Some(false);
     assert!(!phase.is_exact());
-    let mut node = Options::default();
-    node.integer_primal_termination = true;
+    let mut node = Options {
+        integer_primal_termination: true,
+        ..Default::default()
+    };
     configure_trial_options(&mut node, &phase, 20.);
     assert!(!node.integer_primal_termination);
-    let mut options = StrongBranchingOptions::default();
-    options.phases = vec![phase];
+    let mut options = StrongBranchingOptions {
+        phases: vec![phase],
+        ..Default::default()
+    };
     assert!(validate(&options).is_ok());
     options.phases[0].exact = Some(true);
     options.phases[0].pricing_phase_floor = 1;
@@ -1966,9 +1972,11 @@ fn completed_objective_fixed_trials_restore_published_bounds_after_selection_for
 
 #[test]
 fn exact_trial_cannot_reenable_globally_disabled_reduced_cost_fixing() {
-    let mut node = Options::default();
-    node.reduced_cost_fixing = false;
-    node.enumeration = Some(EnumerationOptions::default());
+    let mut node = Options {
+        reduced_cost_fixing: false,
+        enumeration: Some(EnumerationOptions::default()),
+        ..Default::default()
+    };
     let phase = StrongPhase::default();
     configure_trial_options(&mut node, &phase, 20.);
     assert!(!node.reduced_cost_fixing);

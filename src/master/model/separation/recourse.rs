@@ -1,4 +1,6 @@
 //! Evaluate route recourse, separate Theta rows and repair their duals.
+type RecourseCandidate = (Vec<i32>, usize, f64, usize);
+
 use super::*;
 
 /// Exact recourse excess of an integer route set, summed per Theta anchor
@@ -58,7 +60,7 @@ pub(in crate::master::model) fn recourse_theta<const D: usize>(
                 return Err(invalid("route recourse reciprocal overflow"));
             }
             while crate::core::rounding::multiply_down(charge, reciprocal)
-                .map_or(true, |value| value < 1.)
+                .is_none_or(|value| value < 1.)
             {
                 charge = f64::from_bits(charge.to_bits() + 1);
                 if !charge.is_finite() {
@@ -158,7 +160,7 @@ impl<const D: usize> Round<'_, D> {
         &self,
         tags: &[i32],
         include_fractional: bool,
-    ) -> Result<Vec<(Vec<i32>, usize, f64, usize)>> {
+    ) -> Result<Vec<RecourseCandidate>> {
         if self.cuts.recourse.is_none() {
             return Ok(vec![]);
         }
@@ -186,7 +188,7 @@ impl<const D: usize> Round<'_, D> {
             .map(|&(_, tag)| self.route(tag))
             .collect();
         candidates.extend(self.state.fixed_routes.iter().map(|f| &f.route.route));
-        let mut violated: Vec<(Vec<i32>, usize, f64, usize)> = vec![];
+        let mut violated: Vec<RecourseCandidate> = vec![];
         for route in candidates {
             let customers = interior(route);
             // Relaxed NG paths are not elementary recourse-cut templates.

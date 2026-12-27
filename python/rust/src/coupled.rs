@@ -783,6 +783,10 @@ impl ResourceModel {
     /// strict_domain for strict_domain, endpoint_tolerance for front_algebra.
     /// The result is the computed operator-front minimum, not a global minimum
     /// of a sequential binary64 source program.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the Python keyword argument signature"
+    )]
     #[pyo3(signature = (initial_lower, initial_upper, lower, upper, increments, functions, policy="strict_domain"))]
     fn add_slope_interval_cost(
         &mut self,

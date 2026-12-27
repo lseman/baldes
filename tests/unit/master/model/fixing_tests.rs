@@ -23,9 +23,11 @@ fn fixture_with_cost(cheap_cost: f64) -> Output<2> {
             activity_entries: vec![],
         }],
     };
-    let mut options = Options::default();
-    options.integer_primal_termination = true;
-    options.gap_enumeration = false;
+    let mut options = Options {
+        integer_primal_termination: true,
+        gap_enumeration: false,
+        ..Default::default()
+    };
     options.cg.stabilize = false;
     options.preprocessing.enabled = false;
     solve(problem, options).unwrap()

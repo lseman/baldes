@@ -64,8 +64,8 @@ fn explicit_weights_in_every_triangle_format() {
     ];
     let section = |format: &str| -> String {
         let mut weights = vec![];
-        for i in 0..4 {
-            for j in 0..4 {
+        for (i, row) in full.iter().enumerate() {
+            for (j, &weight) in row.iter().enumerate() {
                 let keep = match format {
                     "FULL_MATRIX" => true,
                     "LOWER_ROW" => j < i,
@@ -74,7 +74,7 @@ fn explicit_weights_in_every_triangle_format() {
                     _ => j >= i,
                 };
                 if keep {
-                    weights.push(full[i][j].to_string());
+                    weights.push(weight.to_string());
                 }
             }
         }

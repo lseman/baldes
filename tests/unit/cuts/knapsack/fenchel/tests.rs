@@ -2,8 +2,10 @@ use super::*;
 
 #[test]
 fn validates_options_and_input() {
-    let mut options = FenchelParameters::default();
-    options.coefficient_scale = 0;
+    let options = FenchelParameters {
+        coefficient_scale: 0,
+        ..Default::default()
+    };
     assert!(FenchelSeparator::with_parameters(options).is_err());
     assert!(FenchelSeparator::default().separate(&[1], &[], 4).is_err());
     assert!(FenchelSeparator::default()
@@ -74,7 +76,7 @@ fn separates_fractional_packings_and_future_loads() {
             let mut values = Vec::new();
             for load in 1..=capacity {
                 let seed = rng.next();
-                if seed % 3 != 0 {
+                if !seed.is_multiple_of(3) {
                     continue;
                 }
                 loads.push(load);
@@ -107,8 +109,10 @@ fn feasible_convex_combinations_and_work_limits() {
         .unwrap()
         .cut
         .is_none());
-    let mut limits = FenchelParameters::default();
-    limits.max_iterations = 0;
+    let mut limits = FenchelParameters {
+        max_iterations: 0,
+        ..Default::default()
+    };
     assert_eq!(
         FenchelSeparator::with_parameters(limits.clone())
             .unwrap()
@@ -217,8 +221,10 @@ fn root_fenchel_only_cuts_survive_enumeration_and_child_restore() {
         assert_eq!(out.master.status, Status::Optimal);
         assert!(out.cuts > 0);
         assert!((out.master.lp - (4.0 + 2.0_f64.sqrt())).abs() < 1e-7);
-        let mut child_options = Options::default();
-        child_options.enumeration = enumerate.then(EnumerationOptions::default);
+        let child_options = Options {
+            enumeration: enumerate.then(EnumerationOptions::default),
+            ..Default::default()
+        };
         let child = out.snapshot.solve(child_options).unwrap();
         assert_eq!(child.master.status, Status::Optimal);
         assert!(child.cuts > 0);

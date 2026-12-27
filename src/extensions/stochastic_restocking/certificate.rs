@@ -93,6 +93,7 @@ pub(super) fn objective_bounds(
 /// potentials are only proposals: recheck every permitted edge with directed
 /// arithmetic before publishing the dual bound. Customer-only cycles enlarge
 /// the routing domain, so they cannot invalidate the lower bound.
+#[cfg(feature = "clp")]
 pub(super) fn routing_lower_bound(problem: &super::Problem, vehicles: usize) -> Option<f64> {
     let customers = problem.demands().len();
     if customers == 0 {

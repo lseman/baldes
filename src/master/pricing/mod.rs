@@ -258,7 +258,7 @@ pub(crate) fn price<const D: usize>(
                         return Err(invalid("retained reduced cost overflow"));
                     }
                     network_minimum = network_minimum.min(reduced);
-                    if best.as_ref().map_or(true, |(value, _)| reduced < *value) {
+                    if best.as_ref().is_none_or(|(value, _)| reduced < *value) {
                         best = Some((reduced, column.entries.clone()));
                     }
                     if retained.independent_caps && reduced < 0. {

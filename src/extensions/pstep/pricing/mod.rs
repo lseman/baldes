@@ -115,7 +115,7 @@ impl Problem {
         if method == PricingMethod::Cuda {
             return cuda::price(self, &jobs, p, duals, objective_weight, options);
         }
-        let chunk_size = (jobs.len() + workers - 1) / workers;
+        let chunk_size = jobs.len().div_ceil(workers);
         let workers = jobs.chunks(chunk_size).len();
         // Scoped threads borrow immutable costs and duals. No LP backend or
         // mutable labeling storage is shared. Join every worker before return.
@@ -375,7 +375,7 @@ fn elementary_minimum(
             cycle_minimum(&graph, p, &limits, budget.saturating_sub(started.elapsed()))?;
         labels += generated;
         if let Some(route) = route {
-            if best.as_ref().map_or(true, |old| route.cost < old.cost) {
+            if best.as_ref().is_none_or(|old| route.cost < old.cost) {
                 best = Some(route);
             }
         }

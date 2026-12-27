@@ -53,14 +53,13 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
         for s in 1..=max_state {
             let coefficient = Self::divide(s, denominator) as f64;
             let mut byte = 0;
-            for w in 0..nwords {
+            for &word in states[s as usize][..nwords].iter() {
                 if byte >= nbytes {
                     continue;
                 }
-                let word = states[s as usize][w];
                 let mut j = 0;
                 while j < 8 && byte < nbytes {
-                    lhs = byte_sum(byte, word, j) * coefficient + lhs;
+                    lhs += byte_sum(byte, word, j) * coefficient;
                     j += 1;
                     byte += 1;
                 }
@@ -88,8 +87,8 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                         }
                     }
                 }
-                for row_in in 0..self.num_rows as usize {
-                    let m_in = row_multipliers[row_in];
+                for (row_in, &m_in) in row_multipliers[..self.num_rows as usize].iter().enumerate()
+                {
                     if m_in == m_out || (m_in > 0 && row_out > row_in) {
                         continue;
                     }
@@ -161,14 +160,14 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                 &self.column_indices,
                 active_rows,
             );
-            lhs = lhs + best;
+            lhs += best;
         }
         rows.clear();
         multipliers.clear();
-        for r in 0..self.num_rows as usize {
-            if row_multipliers[r] > 0 {
+        for (r, &multiplier) in row_multipliers[..self.num_rows as usize].iter().enumerate() {
+            if multiplier > 0 {
                 rows.push(r as i32);
-                multipliers.push(row_multipliers[r]);
+                multipliers.push(multiplier);
             }
         }
         if COVERING {

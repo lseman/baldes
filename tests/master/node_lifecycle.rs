@@ -456,8 +456,10 @@ fn snapshots_keep_cached_columns_and_extend_branch_rows_without_aliasing() {
     let graph = instance.graph(12, Rounding::None).unwrap();
     let arcs = graph.arcs.len();
     let problem = Problem::set_partitioning(graph.clone(), 10.).unwrap();
-    let mut options = Options::default();
-    options.gap_enumeration = false;
+    let mut options = Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     options.cg.insert_non_negative = false;
     let parent = model::solve(problem, options.clone()).unwrap();
     let pool = &parent.master.warm_start.generated_pool;
@@ -525,8 +527,10 @@ fn child_enumeration_never_reactivates_a_forbidden_cached_arc() {
         .unwrap();
     let id = graph.arcs[arc].id;
     let problem = Problem::set_partitioning(graph, 3.).unwrap();
-    let mut options = Options::default();
-    options.gap_enumeration = false;
+    let mut options = Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     let parent = model::solve(problem, options.clone()).unwrap();
     let original = format!("{:?}", parent.master.warm_start.generated_pool);
     assert!(parent
@@ -703,8 +707,10 @@ fn child_regeneration_rechecks_ryan_foster_for_cached_columns() {
     let instance = Instance::parse("clusters\nVEHICLE\nNUMBER CAPACITY\n6 2\nCUSTOMER\nCUST NO. X Y DEMAND READY DUE SERVICE\n0 0 0 0 0 100 0\n1 1 0 1 0 100 0\n2 1 .1 1 0 100 0\n3 1 -.1 1 0 100 0\n4 -1 0 1 0 100 0\n5 -1 .1 1 0 100 0\n6 -1 -.1 1 0 100 0\n").unwrap();
     let problem =
         Problem::set_partitioning(instance.graph(8, Rounding::None).unwrap(), 6.).unwrap();
-    let mut options = Options::default();
-    options.gap_enumeration = false;
+    let mut options = Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     let parent = model::solve(problem, options.clone()).unwrap();
     let pool = format!("{:?}", parent.master.warm_start.generated_pool);
     options.gap_enumeration = true;

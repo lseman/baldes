@@ -18,8 +18,10 @@ fn cold_node(policy: NetworkPricingSchedule) -> NodeSnapshot<2> {
             }
         })
         .collect();
-    let mut options = Options::default();
-    options.network_pricing_schedule = policy;
+    let mut options = Options {
+        network_pricing_schedule: policy,
+        ..Default::default()
+    };
     options.preprocessing.enabled = false;
     options.cg.time_limit = std::time::Duration::ZERO;
     solve(

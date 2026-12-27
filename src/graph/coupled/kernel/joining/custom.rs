@@ -88,7 +88,7 @@ impl CoupledKernel {
                     state.extend_forward(increments[arc], weights[arc])
                 };
                 total = if value == 1e12 { 1e12 } else { total + value };
-                total = state.extend_vertex() + total;
+                total += state.extend_vertex();
             };
             if backward {
                 arcs.iter().rev().copied().for_each(&mut step);
@@ -150,7 +150,7 @@ impl CoupledKernel {
         let cross = left.state.concatenate(&right.state);
         Ok(
             crate::graph::coupled::CustomMachineState::contribution_accepted(cross)
-                .then(|| ((cross + left.wrapper_cost) + right.wrapper_cost) + previous),
+                .then_some(((cross + left.wrapper_cost) + right.wrapper_cost) + previous),
         )
     }
 

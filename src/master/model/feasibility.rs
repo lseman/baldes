@@ -256,7 +256,7 @@ pub(super) fn recover<const D: usize>(
             if let Ok(tag) = usize::try_from(column.tag) {
                 recovered_tags.push(tag);
             }
-            let cap = if let Some(tag) = usize::try_from(column.tag).ok() {
+            let cap = if let Ok(tag) = usize::try_from(column.tag) {
                 enumeration::route_upper(&state, tag)
             } else if let Some((index, sign)) = master_variables::decode(column.tag) {
                 Some(master_variables::upper(

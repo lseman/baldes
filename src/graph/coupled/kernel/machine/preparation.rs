@@ -40,6 +40,10 @@ impl<const D: usize> Graph<D> {
     /// Prepare a paired program and its original waiting coefficients as a
     /// single installation. Invalid coefficients leave the previous program
     /// intact.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the public calling convention stable"
+    )]
     pub fn prepare_paired_front_program_with_rates(
         &mut self,
         resource: usize,

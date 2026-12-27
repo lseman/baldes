@@ -157,7 +157,7 @@ impl<const D: usize> NodeSnapshot<D> {
 
 enum Start<const D: usize> {
     Fresh(Problem<D>, Vec<MasterVariable>),
-    Snapshot(NodeSnapshot<D>),
+    Snapshot(Box<NodeSnapshot<D>>),
 }
 
 fn phased_fallback_selection<const D: usize>(
@@ -533,6 +533,6 @@ impl<const D: usize> crate::master::tree::TreeInput for &NodeSnapshot<D> {
     type Options = ModelTreeOptions;
     type Output = ModelTreeOutput;
     fn run_tree(self, options: Self::Options) -> Result<Self::Output> {
-        solve(Start::Snapshot(self.fork()?), options)
+        solve(Start::Snapshot(Box::new(self.fork()?)), options)
     }
 }

@@ -74,14 +74,14 @@ pub(super) fn perturb(
                 } else {
                     d(before, customer) + d(customer, after) - d(before, after)
                 };
-                if fallback.map_or(true, |(_, _, value)| score < value) {
+                if fallback.is_none_or(|(_, _, value)| score < value) {
                     fallback = Some((r, pos, score));
                 }
                 if validate_route(instance, &candidate).is_err() {
                     continue;
                 }
                 let unchanged = original_gap == Some((r, before, after));
-                if best.map_or(true, |(_, _, old_unchanged, value)| {
+                if best.is_none_or(|(_, _, old_unchanged, value)| {
                     (!unchanged && old_unchanged) || (unchanged == old_unchanged && score < value)
                 }) {
                     best = Some((r, pos, unchanged, score));

@@ -305,7 +305,7 @@ impl Solver {
             };
         if retry
             && first_iterations < options.max_iterations
-            && options.time_limit.map_or(true, |t| started.elapsed() < t)
+            && options.time_limit.is_none_or(|t| started.elapsed() < t)
         {
             self.statistics.cold_restarts += 1;
             budget.max_iterations = options.max_iterations - first_iterations;

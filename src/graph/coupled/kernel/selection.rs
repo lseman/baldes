@@ -251,7 +251,7 @@ struct FirstWindow {
 fn first_violating_window(masks: &ExactMasks<'_>, arcs: &[usize]) -> Option<FirstWindow> {
     let vertices = masks.path_vertices(arcs)?;
     let mask = |item: usize| {
-        if item % 2 == 0 {
+        if item.is_multiple_of(2) {
             masks
                 .vertices
                 .get(vertices[item / 2])

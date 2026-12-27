@@ -37,8 +37,10 @@ fn parallel_batches_prove_the_sequential_optimum() {
         parallel.incumbent
     );
     assert!((parallel.bound - parallel.incumbent).abs() < 1e-6);
-    let mut invalid = ModelTreeOptions::default();
-    invalid.threads = 0;
+    let invalid = ModelTreeOptions {
+        threads: 0,
+        ..Default::default()
+    };
     assert!(crate::master::tree::solve(rc101(3), invalid).is_err());
 }
 
@@ -68,8 +70,10 @@ fn expired_parallel_deadline_does_not_start_node_lp_solves() {
         crate::master::clp::MasterSolver::Clp,
         crate::master::clp::MasterSolver::Ipm,
     ] {
-        let mut options = Options::default();
-        options.master_solver = backend;
+        let options = Options {
+            master_solver: backend,
+            ..Default::default()
+        };
         let output = crate::master::model::solve(rc101(3), options.clone()).unwrap();
         let results = evaluate(
             &workers,

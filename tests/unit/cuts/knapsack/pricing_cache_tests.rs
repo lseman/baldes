@@ -324,11 +324,13 @@ fn retrieval_matches_native_rounded_overlapping_steps_and_resource_mapping() {
 
 #[test]
 fn rounding_separator_matches_native_candidate_order_and_coefficients() {
-    let mut parameters = crate::cuts::knapsack::KnapsackParameters::default();
-    parameters.max_cuts_per_round = 64;
-    parameters.use_rounding = true;
-    parameters.max_one_k = 0;
-    parameters.violation_tolerance = 1e-6;
+    let parameters = crate::cuts::knapsack::KnapsackParameters {
+        max_cuts_per_round: 64,
+        use_rounding: true,
+        max_one_k: 0,
+        violation_tolerance: 1e-6,
+        ..Default::default()
+    };
     let separator = crate::cuts::knapsack::KnapsackSeparator::with_parameters(parameters).unwrap();
     for (case, row) in include_str!("rounding_native.txt").lines().enumerate() {
         let mut fields = row.split_whitespace();
@@ -382,11 +384,13 @@ fn one_k_separator_matches_native_candidates_and_cap() {
         let max_one_k: i32 = fields.next().unwrap().parse().unwrap();
         let cap: usize = fields.next().unwrap().parse().unwrap();
         let count: usize = fields.next().unwrap().parse().unwrap();
-        let mut parameters = crate::cuts::knapsack::KnapsackParameters::default();
-        parameters.use_rounding = false;
-        parameters.max_one_k = max_one_k;
-        parameters.max_cuts_per_round = cap;
-        parameters.violation_tolerance = 1e-6;
+        let parameters = crate::cuts::knapsack::KnapsackParameters {
+            use_rounding: false,
+            max_one_k,
+            max_cuts_per_round: cap,
+            violation_tolerance: 1e-6,
+            ..Default::default()
+        };
         let separator =
             crate::cuts::knapsack::KnapsackSeparator::with_parameters(parameters).unwrap();
         let mut loads = Vec::new();
@@ -440,11 +444,13 @@ fn rounding_and_one_k_share_native_candidate_order_and_cap() {
         let max_one_k: i32 = fields.next().unwrap().parse().unwrap();
         let cap: usize = fields.next().unwrap().parse().unwrap();
         let count: usize = fields.next().unwrap().parse().unwrap();
-        let mut parameters = crate::cuts::knapsack::KnapsackParameters::default();
-        parameters.use_rounding = true;
-        parameters.max_one_k = max_one_k;
-        parameters.max_cuts_per_round = cap;
-        parameters.violation_tolerance = 1e-6;
+        let parameters = crate::cuts::knapsack::KnapsackParameters {
+            use_rounding: true,
+            max_one_k,
+            max_cuts_per_round: cap,
+            violation_tolerance: 1e-6,
+            ..Default::default()
+        };
         let separator =
             crate::cuts::knapsack::KnapsackSeparator::with_parameters(parameters).unwrap();
         let mut loads = Vec::new();

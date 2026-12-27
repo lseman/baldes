@@ -4,6 +4,12 @@
 //! generation loop, root driver, and Python bindings are solver-agnostic.
 //! Accessors borrow the backend's solution and model vectors: the loop reads
 //! them per column and per row, so they must not copy.
+/// Old-to-new row and column indices, with `None` for removed entries.
+pub type RemovalMaps = (Vec<Option<usize>>, Vec<Option<usize>>);
+
+/// Row sense, right-hand side and sparse (column, coefficient) pairs.
+pub type SparseRow<'a> = (RowSense, f64, &'a [(usize, f64)]);
+
 use super::RowSense;
 use crate::{invalid, Result};
 use std::time::Duration;
@@ -35,10 +41,7 @@ pub trait LpMaster: Sized + 'static {
 
     /// Add several constraint rows in one call, in order. Returns their
     /// index range. Must leave the model as adding them one by one would.
-    fn add_rows(
-        &mut self,
-        rows: &[(RowSense, f64, &[(usize, f64)])],
-    ) -> Result<std::ops::Range<usize>>;
+    fn add_rows(&mut self, rows: &[SparseRow<'_>]) -> Result<std::ops::Range<usize>>;
 
     /// Add a single variable (column), with lower bound zero.
     fn add_column(&mut self, cost: f64, entries: &[(usize, f64)]) -> Result<usize>;
@@ -142,19 +145,11 @@ pub trait LpMaster: Sized + 'static {
 
     /// Remove rows and columns, returning old-to-new index maps. The
     /// current solution is dropped.
-    fn remove(
-        &mut self,
-        rows: &[usize],
-        columns: &[usize],
-    ) -> Result<(Vec<Option<usize>>, Vec<Option<usize>>)>;
+    fn remove(&mut self, rows: &[usize], columns: &[usize]) -> Result<RemovalMaps>;
 
     /// Remove rows and columns while keeping the current solution, compacted
     /// to the surviving indices (cut cleanup, column cleanup).
-    fn remove_cuts(
-        &mut self,
-        rows: &[usize],
-        columns: &[usize],
-    ) -> Result<(Vec<Option<usize>>, Vec<Option<usize>>)>;
+    fn remove_cuts(&mut self, rows: &[usize], columns: &[usize]) -> Result<RemovalMaps>;
 }
 
 /// Cut cleanup with default threshold 1 and

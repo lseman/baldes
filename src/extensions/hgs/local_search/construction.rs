@@ -153,10 +153,9 @@ impl<'p> HGSLocalSearch<'p> {
                     let next_cour = self.nodes[next].cour as usize;
                     let cand_cour = nodes_to_insert[idx].client_idx as usize;
 
-                    let cost = (self.params.time_cost.get(curr_cour, cand_cour)
+                    let cost = self.params.time_cost.get(curr_cour, cand_cour)
                         + self.params.time_cost.get(cand_cour, next_cour)
-                        - self.params.time_cost.get(curr_cour, next_cour))
-                        as f64;
+                        - self.params.time_cost.get(curr_cour, next_cour);
 
                     if cost < best_cost {
                         best_cost = cost;
@@ -200,9 +199,9 @@ impl<'p> HGSLocalSearch<'p> {
 
                 for &idx in &unassigned {
                     let cand_client = nodes_to_insert[idx].client_idx as usize;
-                    let cost = (self.params.time_cost.get(0, cand_client)
+                    let cost = self.params.time_cost.get(0, cand_client)
                         + self.params.time_cost.get(cand_client, 0)
-                        - self.params.time_cost.get(0, 0)) as f64;
+                        - self.params.time_cost.get(0, 0);
                     if cost > max_insertion_cost {
                         max_insertion_cost = cost;
                         furthest_idx = Some(idx);
@@ -250,10 +249,9 @@ impl<'p> HGSLocalSearch<'p> {
                         if merged_all.time_warp <= f64::from(tolerated_time_warp) {
                             let prev_cour = self.nodes[prev].cour as usize;
                             let next_cour = self.nodes[next].cour as usize;
-                            let cost = (self.params.time_cost.get(prev_cour, cand)
+                            let cost = self.params.time_cost.get(prev_cour, cand)
                                 + self.params.time_cost.get(cand, next_cour)
-                                - self.params.time_cost.get(prev_cour, next_cour))
-                                as f64;
+                                - self.params.time_cost.get(prev_cour, next_cour);
 
                             if cost < best_insertion_cost {
                                 best_insertion_cost = cost;

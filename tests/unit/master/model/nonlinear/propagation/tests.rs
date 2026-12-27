@@ -38,8 +38,8 @@ fn joint_zero_kernels_remove_a_prefix_that_each_kernel_alone_supports() {
     let g = graph(6, &[(0, 1), (1, 2), (2, 5), (1, 3), (3, 5), (0, 4), (4, 5)]);
     let a = cut(6, &[1, 2]);
     let b = cut(6, &[1, 3]);
-    assert!(!run(&g, &[a.clone()]).contains(&0));
-    assert!(!run(&g, &[b.clone()]).contains(&0));
+    assert!(!run(&g, std::slice::from_ref(&a)).contains(&0));
+    assert!(!run(&g, std::slice::from_ref(&b)).contains(&0));
     assert_eq!(run(&g, &[a.clone(), b]), vec![0, 1, 2, 3, 4]);
     assert_eq!(run(&g, &[a.clone(), a]), vec![1, 2]);
 }

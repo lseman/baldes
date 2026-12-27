@@ -8,7 +8,7 @@ pub(in crate::master::model) fn bounds<const D: usize, W: WarmMetadata>(
     master: &mut ClpMaster,
     state: &mut State<D>,
     previous: &[Bounds],
-    known: &mut Vec<cg::Column>,
+    known: &mut [cg::Column],
     mut warm: Option<&mut W>,
 ) -> Result<()> {
     let mut inferred = vec![];

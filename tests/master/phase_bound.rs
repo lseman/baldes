@@ -278,8 +278,10 @@ fn root_snapshots_and_tree_modes_do_not_promote_an_unsupported_certificate() {
     graph.add_arc(0, 1, 1.).unwrap();
     graph.add_arc(1, 2, 1.).unwrap();
     let problem = Problem::set_partitioning(graph, 1.).unwrap();
-    let mut options = model::Options::default();
-    options.gap_enumeration = false;
+    let mut options = model::Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     options.cg.stabilize = false;
     let parent = model::solve(problem.clone(), options.clone()).unwrap();
     assert_eq!(parent.master.bound, 2.);
@@ -411,10 +413,12 @@ fn original_feasible_columns_can_recover_an_exhausted_penalized_master() {
     }
     let mut master = ClpMaster::new().unwrap();
     master.add_row(RowSense::Equal, 1., &[]).unwrap();
-    let mut options = Options::default();
-    options.stabilize = false;
-    options.artificial_cost = 1.;
-    options.max_penalty_updates = 1;
+    let options = Options {
+        stabilize: false,
+        artificial_cost: 1.,
+        max_penalty_updates: 1,
+        ..Default::default()
+    };
     let mut controller = Recovery { calls: 0 };
     let output = cg::optimize(
         &mut master,
@@ -500,9 +504,11 @@ fn an_integer_certificate_does_not_terminate_fractional_lp_pricing() {
         let mut master = ClpMaster::new().unwrap();
         master.add_row(RowSense::Equal, 1., &[]).unwrap();
         master.add_column(1., &[(0, 1.)]).unwrap();
-        let mut options = Options::default();
-        options.bound_mode = cg::BoundMode::Certified;
-        options.stabilize = false;
+        let mut options = Options {
+            bound_mode: cg::BoundMode::Certified,
+            stabilize: false,
+            ..Default::default()
+        };
         if warm {
             options.warm_start = Some(cg::WarmStart {
                 bound: 1.,
@@ -566,10 +572,12 @@ fn finite_artificial_penalty_exhaustion_does_not_prove_infeasibility() {
     for (updates, expected) in [(0, Status::Stalled), (25, Status::Optimal)] {
         let mut master = ClpMaster::new().unwrap();
         master.add_row(RowSense::Equal, 1., &[]).unwrap();
-        let mut options = Options::default();
-        options.stabilize = false;
-        options.artificial_cost = 1.;
-        options.max_penalty_updates = updates;
+        let options = Options {
+            stabilize: false,
+            artificial_cost: 1.,
+            max_penalty_updates: updates,
+            ..Default::default()
+        };
         let result = cg::optimize(
             &mut master,
             &[],
@@ -607,9 +615,11 @@ fn heuristic_stage_value_skips_pricing_resets_and_never_certifies_the_global_bou
     let mut master = ClpMaster::new().unwrap();
     master.add_row(RowSense::Equal, 1., &[]).unwrap();
     master.add_row(RowSense::Equal, 1., &[]).unwrap();
-    let mut options = Options::default();
-    options.stabilize = false;
-    options.artificial_cost = 100.;
+    let options = Options {
+        stabilize: false,
+        artificial_cost: 100.,
+        ..Default::default()
+    };
     let mut phases = Vec::new();
     let result = cg::optimize(
         &mut master,
@@ -683,8 +693,10 @@ fn resource_rounding_retry_does_not_publish_a_root_feasibility_proof() {
         graph.arc_mut(id).unwrap().consumption[0] = cost;
     }
     let problem = Problem::set_partitioning(graph, 2.).unwrap();
-    let mut options = model::Options::default();
-    options.gap_enumeration = false;
+    let mut options = model::Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     options.cg.max_penalty_updates = 0;
     options.cg.time_limit = std::time::Duration::from_secs(1);
     let output = model::solve(problem.clone(), options.clone()).unwrap();
@@ -722,8 +734,10 @@ fn rounded_resource_feasibility_does_not_publish_an_integer_incumbent() {
         let id = graph.add_arc(u, v, 1.).unwrap();
         graph.arc_mut(id).unwrap().consumption[0] = c;
     }
-    let mut options = model::Options::default();
-    options.gap_enumeration = false;
+    let mut options = model::Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     options
         .pricing_options
         .push(("BALDESuseBidirectionalSearch".into(), 0.));
@@ -980,9 +994,9 @@ fn hgs_seeded_ipm_root_and_tree_match_the_small_routing_optimum() {
         resumed.seed_routes.clear();
         let child = root.snapshot.solve(resumed).unwrap();
         assert!((child.master.lp - root.master.lp).abs() < 1e-6);
-        let mut controls = tree::ModelTreeOptions::default();
-        controls.initial_solution =
-            seed.incumbent
+        let controls = tree::ModelTreeOptions {
+            initial_solution: seed
+                .incumbent
                 .zip(seed.solution.clone())
                 .map(|(cost, routes)| {
                     (
@@ -995,9 +1009,11 @@ fn hgs_seeded_ipm_root_and_tree_match_the_small_routing_optimum() {
                             })
                             .collect(),
                     )
-                });
-        controls.node = options;
-        controls.time_limit = std::time::Duration::from_secs(5);
+                }),
+            node: options,
+            time_limit: std::time::Duration::from_secs(5),
+            ..Default::default()
+        };
         let output = tree::solve(problem, controls).unwrap();
         assert!(
             (output.incumbent - (4. + 2_f64.sqrt())).abs() < 1e-6,

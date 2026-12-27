@@ -40,8 +40,10 @@ fn service(members: &[(i32, usize)]) -> SynchronizedService {
     }
 }
 fn options(services: Vec<SynchronizedService>) -> baldes::master::tree::ModelTreeOptions {
-    let mut options = baldes::master::tree::ModelTreeOptions::default();
-    options.time_limit = Duration::from_secs(20);
+    let mut options = baldes::master::tree::ModelTreeOptions {
+        time_limit: Duration::from_secs(20),
+        ..Default::default()
+    };
     options.node.cg.time_limit = options.time_limit;
     options.node.cg.stabilize = false;
     options.node.cg.artificial_cost = 100.;

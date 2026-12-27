@@ -590,7 +590,7 @@ fn mapped_cross_network_variable_includes_fixed_routes_and_signed_static_terms()
     let mapping = variable();
     assert!((mapping.value(&output).unwrap() - 0.5).abs() < 1e-8);
     let original = output.snapshot.state.shared_rows.len();
-    let children = children(&output, &[mapping.clone()], 1e-6)
+    let children = children(&output, std::slice::from_ref(&mapping), 1e-6)
         .unwrap()
         .unwrap();
     for (child, upper) in children.iter().zip([true, false]) {

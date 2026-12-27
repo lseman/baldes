@@ -52,6 +52,10 @@ fn mixed_solver(elementary: bool, symmetric: bool, cut: bool, multiple: bool) ->
 // non-elementary walks may revisit a customer; the scalar unit consumption
 // bounds every walk to four arcs.
 fn walks(s: &Solver<2>, cut: bool, multiple: bool, cutoff: f64) -> BTreeMap<Vec<i32>, f64> {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Pass the recursive search state explicitly"
+    )]
     fn visit(
         s: &Solver<2>,
         vertex: usize,
@@ -237,7 +241,7 @@ fn mixed_union_enumeration_does_not_apply_a_single_orientation_completion_callba
         None,
         |_, label| {
             calls.set(calls.get() + 1);
-            label.coupled_state.as_ref().map_or(true, |state| {
+            label.coupled_state.as_ref().is_none_or(|state| {
                 state
                     .load_summaries()
                     .iter()

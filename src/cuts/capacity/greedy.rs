@@ -5,9 +5,9 @@ impl Separation {
         let n = self.n;
         let g = &self.graph;
         let mut degree = vec![0.; n];
-        for i in 0..n {
+        for (i, degree_sum) in degree[..n].iter_mut().enumerate() {
             for &nb in &g.neighbours[i] {
-                degree[i] = degree[i] + g.flow[i][nb];
+                *degree_sum += g.flow[i][nb];
             }
         }
         let mut visited: HashSet<Bits1024> = HashSet::new();
@@ -62,7 +62,7 @@ impl Separation {
                 let at = selected.id;
                 roots.set(at);
                 visited.insert(roots);
-                demand = demand + g.demands[at];
+                demand += g.demands[at];
                 for &m in &g.groups[at] {
                     cut.set(m);
                 }
@@ -83,7 +83,7 @@ impl Separation {
                             ..Default::default()
                         });
                     }
-                    joined[nb] = joined[nb] + g.flow[at][nb];
+                    joined[nb] += g.flow[at][nb];
                 }
                 for e in &mut extensions {
                     update(e, demand, weight, &joined, &mut roots, &visited);
@@ -118,17 +118,17 @@ impl Separation {
                     }
                     let flow = g.flow[i][nb];
                     if subset.test(nb) {
-                        inside[i] = inside[i] + flow;
+                        inside[i] += flow;
                     } else {
-                        outside[i] = outside[i] + flow;
+                        outside[i] += flow;
                     }
                 }
                 if !subset.test(i) {
                     continue;
                 }
                 members.push((g.demands[i], i));
-                demand = demand + g.demands[i];
-                weight = weight + outside[i];
+                demand += g.demands[i];
+                weight += outside[i];
             }
             members.sort_by(|a, b| a.partial_cmp(b).unwrap());
             let mut violation = score(demand, weight);
@@ -140,11 +140,11 @@ impl Separation {
                         }
                         let flow = g.flow[vertex][nb];
                         if added {
-                            inside[nb] = inside[nb] + flow;
-                            outside[nb] = outside[nb] - flow;
+                            inside[nb] += flow;
+                            outside[nb] -= flow;
                         } else {
-                            inside[nb] = inside[nb] - flow;
-                            outside[nb] = outside[nb] + flow;
+                            inside[nb] -= flow;
+                            outside[nb] += flow;
                         }
                     }
                 };
@@ -152,7 +152,9 @@ impl Separation {
                 let next_demand = demand - g.demands[at];
                 let next_weight = (weight - outside[at]) + inside[at];
                 let next_violation = score(next_demand, next_weight);
-                if !(next_violation > violation + 1e-6) {
+                if next_violation.partial_cmp(&(violation + 1e-6))
+                    != Some(std::cmp::Ordering::Greater)
+                {
                     continue;
                 }
                 subset.reset(at);
@@ -201,13 +203,13 @@ impl Separation {
                         }
                     }
                 }
-                if !(gain > 1e-6) {
+                if gain.partial_cmp(&1e-6) != Some(std::cmp::Ordering::Greater) {
                     break;
                 }
                 if added != -1 {
                     let at = added as usize;
                     subset.set(at);
-                    demand = demand + g.demands[at];
+                    demand += g.demands[at];
                     weight = (weight + outside[at]) - inside[at];
                     update_flows(at, true, &mut inside, &mut outside);
                 }
@@ -217,14 +219,14 @@ impl Separation {
                     weight = inside[at] + (weight - outside[at]);
                     if added != -1 {
                         let edge = g.flow[added as usize][at];
-                        weight = edge + edge + weight;
+                        weight += edge + edge;
                     }
-                    demand = demand - g.demands[at];
+                    demand -= g.demands[at];
                     update_flows(at, false, &mut inside, &mut outside);
                 }
                 violation = score(demand, weight);
             }
-            if !(violation > 1e-6) {
+            if violation.partial_cmp(&1e-6) != Some(std::cmp::Ordering::Greater) {
                 continue;
             }
             let mut cut = Candidate::new(3, n);

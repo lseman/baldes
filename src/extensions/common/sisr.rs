@@ -53,11 +53,11 @@ pub fn ruin_recreate(
         let route = &mut routes[index];
         let max_len = route.len().min(target - absent.len()).min(10);
         let length = 1 + rng.next() as usize % max_len;
-        let split = length >= 2 && length < route.len() && rng.next() % 2 == 0;
+        let split = length >= 2 && length < route.len() && rng.next().is_multiple_of(2);
         let gap = if split {
             let mut gap = 1;
             let max_gap = route.len() - length;
-            while gap < max_gap && rng.next() % 100 != 0 {
+            while gap < max_gap && !rng.next().is_multiple_of(100) {
                 gap += 1;
             }
             gap
@@ -118,10 +118,10 @@ pub fn ruin_recreate(
                 let next = route.get(pos).copied().unwrap_or(0);
                 let d = |a, b| instance.distance(a, b, instance.rounding);
                 let delta = d(previous, customer) + d(customer, next) - d(previous, next);
-                if fallback.map_or(true, |(_, _, value)| delta < value) {
+                if fallback.is_none_or(|(_, _, value)| delta < value) {
                     fallback = Some((r, pos, delta));
                 }
-                if rng.next() % 100 >= 1 && best.map_or(true, |(_, _, value)| delta < value) {
+                if rng.next() % 100 >= 1 && best.is_none_or(|(_, _, value)| delta < value) {
                     best = Some((r, pos, delta));
                 }
             }

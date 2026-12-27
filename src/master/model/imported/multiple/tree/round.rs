@@ -8,6 +8,10 @@ pub(super) struct Collected {
     pub completed: usize,
     pub numerical_bound: Option<f64>,
 }
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep source and broadcast callbacks separate from the round limits"
+)]
 pub(super) fn collect<const D: usize, F>(
     pending: &mut Pending<D>,
     broadcast: &mut impl FnMut(&Pending<D>),

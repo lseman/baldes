@@ -59,8 +59,10 @@ fn external_objective_cutoff_keeps_artificial_solution_out_of_primal_publication
 #[test]
 fn objective_cutoff_requires_finite_value() {
     for cutoff in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-        let mut options = Options::default();
-        options.objective_cutoff = Some(cutoff);
+        let options = Options {
+            objective_cutoff: Some(cutoff),
+            ..Default::default()
+        };
         assert!(solve::validate_options(&options).is_err());
     }
 }

@@ -126,7 +126,7 @@ impl Problem {
                 let p = ws.arena[id];
                 let energy = if p.a < 0.0 { p.hi } else { p.lo };
                 let time = p.value(energy);
-                if best.map_or(true, |b| time < b.2) {
+                if best.is_none_or(|b| time < b.2) {
                     best = Some((id, energy, time));
                 }
             }

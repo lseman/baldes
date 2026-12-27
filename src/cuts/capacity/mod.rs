@@ -230,7 +230,7 @@ fn compute_violation(g: &Graph, n: usize, capacity: f64, cut: &mut Candidate, fo
             continue;
         }
         if cut.test(i) {
-            demand = demand + g.demands[i];
+            demand += g.demands[i];
             inside.push(i);
         } else {
             outside.push(i);
@@ -245,7 +245,7 @@ fn compute_violation(g: &Graph, n: usize, capacity: f64, cut: &mut Candidate, fo
     cut.lhs = 0.;
     for &i in &inside {
         for &j in &outside {
-            cut.lhs = cut.lhs + g.flow[i][j];
+            cut.lhs += g.flow[i][j];
         }
     }
     cut.violation = (k as f64 + k as f64) - cut.lhs;
@@ -359,16 +359,16 @@ fn expand_subset(
         for j in 0..c.field_04 {
             let v = row[nodes[j as usize]];
             if c.subset.test(j as usize) {
-                inside = inside + v;
+                inside += v;
             } else {
-                out = out + v;
+                out += v;
             }
         }
         let mut gain = ((demand[ni] + c.field_10) / q).ceil();
-        gain = gain - current_k as f64;
+        gain -= current_k as f64;
         gain = gain + gain;
-        out = out + x.last().unwrap()[ni];
-        gain = gain - out;
+        out += x.last().unwrap()[ni];
+        gain -= out;
         let score = inside + gain;
         if score > best {
             index = i;
@@ -378,7 +378,7 @@ fn expand_subset(
     if index != -1 {
         let d = demand[nodes[index as usize]];
         c.field_08 += 1;
-        c.field_10 = c.field_10 + d;
+        c.field_10 += d;
         c.nodes.push(index);
         c.subset.set(index as usize);
     }

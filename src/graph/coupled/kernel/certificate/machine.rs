@@ -339,7 +339,7 @@ fn sum_component(
     };
     let mut out = vec![(m.add(av, bv)?, start)];
     if a.len() == 1 || b.len() == 1 || start == ahi.min(bhi) {
-        return (start == ahi.min(bhi)).then(|| Some(out));
+        return (start == ahi.min(bhi)).then_some(Some(out));
     }
     let (mut i, mut j) = (1, 1);
     while i < a.len() && a[i].1 <= start {
@@ -535,6 +535,10 @@ pub(super) fn source_feasibility(
     None
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Borrow path data separately from the certificate work counter and deadline"
+)]
 pub(super) fn raw(
     initial: Window,
     bounds: Window,

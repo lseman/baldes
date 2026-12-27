@@ -115,7 +115,7 @@ impl Problem {
                 *load = node.demand + if g > 0 { node.demand_deviation } else { 0. };
             }
 
-            for head in 0..n {
+            for (head, &dual) in duals[..n].iter().enumerate() {
                 let Some(travel) = self.travel[tail][head] else {
                     continue;
                 };
@@ -127,7 +127,7 @@ impl Problem {
                 }
                 let to = if head == self.depot { sink } else { head };
                 let reduced_cost =
-                    travel.cost - duals[head] - if tail == self.depot { fleet_dual } else { 0. };
+                    travel.cost - dual - if tail == self.depot { fleet_dual } else { 0. };
                 append.push(
                     tail,
                     to,
@@ -138,11 +138,11 @@ impl Problem {
                 arcs.push((tail, to));
             }
         }
-        for v in 0..=sink {
+        for (v, neighborhood) in memory[..=sink].iter().enumerate() {
             let node = &self.nodes[if v == sink { self.depot } else { v }];
             graph.set_bounds(v, 0, node.window.0, node.window.1)?;
             graph.set_bounds(v, 1, 0., self.capacity)?;
-            graph.set_ng(v, &memory[v])?;
+            graph.set_ng(v, neighborhood)?;
         }
         graph.edit().initial[0] = Some(self.nodes[self.depot].window.0);
         graph.edit().initial[1] = Some(0.);

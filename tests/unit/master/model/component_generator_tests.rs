@@ -571,8 +571,10 @@ fn automatic_generator_finds_a_conjunction_after_integer_single_coordinate_count
 #[test]
 fn automatic_component_tree_preserves_the_integer_optimum() {
     let (root, options, generator) = fractional_patterns();
-    let mut tree = ModelTreeOptions::default();
-    tree.node = options;
+    let mut tree = ModelTreeOptions {
+        node: options,
+        ..Default::default()
+    };
     tree.branching_registry.branching = NetworkBranchingPolicy::Phased;
     tree.branching_registry.component_generators = vec![generator];
     let solved = root.snapshot.solve_tree(tree).unwrap();

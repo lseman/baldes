@@ -132,7 +132,7 @@ impl Search<'_> {
             if self.extensions > self.options.max_labels_per_job {
                 return Err(incomplete("p-step enumeration extension limit"));
             }
-            if (self.extensions == 1 || self.extensions % 256 == 0)
+            if (self.extensions == 1 || self.extensions.is_multiple_of(256))
                 && self.started.elapsed() >= self.budget
             {
                 return Err(incomplete("p-step enumeration time limit"));

@@ -513,7 +513,7 @@ impl SparseSolver {
                     Ok(candidate) => {
                         if best
                             .as_ref()
-                            .map_or(true, |b| candidate.work_estimate() < b.work_estimate())
+                            .is_none_or(|b| candidate.work_estimate() < b.work_estimate())
                         {
                             best = Some(candidate);
                         }

@@ -185,7 +185,7 @@ impl SlopeFront {
                     }
                     x = end;
                 }
-                if best.as_ref().map_or(true, |old| value < old.1) {
+                if best.as_ref().is_none_or(|old| value < old.1) {
                     best = Some((x, value, component));
                 }
             }

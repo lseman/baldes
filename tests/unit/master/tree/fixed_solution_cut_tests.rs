@@ -228,8 +228,10 @@ fn fixed_solution_cut_hook_runs_before_ordinary_and_local_search_child_cg() {
         let root = super::super::super::solve(triangle.clone(), options()).unwrap();
         let calls = Arc::new(AtomicUsize::new(0));
         let called = calls.clone();
-        let mut tree = ModelTreeOptions::default();
-        tree.node = options();
+        let mut tree = ModelTreeOptions {
+            node: options(),
+            ..Default::default()
+        };
         tree.fixed_solution_separators
             .push(FixedSolutionSeparator::new("pre-cg", move |input| {
                 called.fetch_add(1, Ordering::Relaxed);
@@ -281,8 +283,10 @@ fn fixed_solution_cut_hook_runs_before_ordinary_and_local_search_child_cg() {
 fn fixed_solution_cut_hook_is_not_called_by_the_greedy_heuristic() {
     let calls = Arc::new(AtomicUsize::new(0));
     let called = calls.clone();
-    let mut tree = ModelTreeOptions::default();
-    tree.greedy = true;
+    let mut tree = ModelTreeOptions {
+        greedy: true,
+        ..Default::default()
+    };
     tree.fixed_solution_separators
         .push(FixedSolutionSeparator::new("not-greedy", move |_| {
             called.fetch_add(1, Ordering::Relaxed);
@@ -299,8 +303,10 @@ fn fixed_solution_cut_hook_runs_on_the_initial_local_child_with_zero_local_itera
     let root = fixed().solve(options()).unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let called = calls.clone();
-    let mut tree = ModelTreeOptions::default();
-    tree.node = options();
+    let mut tree = ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     tree.fixed_solution_separators
         .push(FixedSolutionSeparator::new("initial-local", move |input| {
             called.fetch_add(1, Ordering::Relaxed);

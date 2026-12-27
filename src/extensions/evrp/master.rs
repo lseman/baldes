@@ -127,7 +127,7 @@ impl<M: LpMaster> EvMaster<M> {
     ) -> Result<Self> {
         problem.validate()?;
         if !nonnegative(departure)
-            || fleet_limit.map_or(false, |v| !nonnegative(v))
+            || fleet_limit.is_some_and(|v| !nonnegative(v))
             || !lp.rhs().is_empty()
             || !lp.costs().is_empty()
             || lp.objective_offset() != 0.0
@@ -441,9 +441,9 @@ impl<M: LpMaster> EvMaster<M> {
             result.status = if pricing.status != EvPricingStatus::Complete {
                 EvColumnGenerationStatus::PricingIncomplete(pricing.status)
             } else if self.phase == EvMasterPhase::Feasibility {
-                if phase_one_dual_bound.map_or(false, |bound| {
-                    bound.is_finite() && bound > options.lp_tolerance
-                }) {
+                if phase_one_dual_bound
+                    .is_some_and(|bound| bound.is_finite() && bound > options.lp_tolerance)
+                {
                     EvColumnGenerationStatus::Infeasible
                 } else {
                     EvColumnGenerationStatus::NumericalFailure

@@ -57,7 +57,7 @@ fn main() -> Result<(), String> {
         enumeration_seconds = Some(tick.elapsed().as_secs_f64());
         if let (Some(a), Some(b)) = (result.lp_bound, enumerated) {
             if (a - b).abs() > 1e-5 {
-                return Err(format!("CG/enumeration bound mismatch: {a} vs {b}").into());
+                return Err(format!("CG/enumeration bound mismatch: {a} vs {b}"));
             }
         }
     }

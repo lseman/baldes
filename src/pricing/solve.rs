@@ -27,10 +27,8 @@ impl<const D: usize> Solver<D> {
         self.options = saved_options;
         outcome
     }
-    pub(super) fn enumerated_kpath_inputs(&self) -> Vec<LimitedKPathInput> {
-        self.applied_cuts
-            .3
-            .iter()
+    pub(super) fn enumerated_kpath_inputs(cuts: &[FullKPathInput]) -> Vec<LimitedKPathInput> {
+        cuts.iter()
             .map(|cut| LimitedKPathInput {
                 dual: cut.dual,
                 arc_memory: false,
@@ -100,7 +98,7 @@ impl<const D: usize> Solver<D> {
         let mut columns = Vec::new();
         // The historical workflow starts with a complete relaxation every
         // eighth call. Cyclic minima then refine NG memory before Bellman.
-        let complete_first = self.prepricing_calls % 8 == 0;
+        let complete_first = self.prepricing_calls.is_multiple_of(8);
         let mut stages = if complete_first {
             vec![i64::MAX]
         } else {
@@ -316,9 +314,8 @@ impl<const D: usize> Solver<D> {
             self.check_presence_universe()?;
         }
         self.refresh_cuts()?;
-        if self.enumeration.is_some() {
-            let enumerated_kpath = self.enumerated_kpath_inputs();
-            let universe = self.enumeration.as_mut().unwrap();
+        if let Some(universe) = self.enumeration.as_mut() {
+            let enumerated_kpath = Self::enumerated_kpath_inputs(&self.applied_cuts.3);
             let mut previous = std::mem::take(&mut self.arc_cost_scratch);
             previous.clear();
             previous.extend(

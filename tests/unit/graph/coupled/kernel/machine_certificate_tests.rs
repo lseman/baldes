@@ -210,7 +210,9 @@ fn machine_feasibility_requires_explicit_model_choice_and_survives_cloning() {
         functions: vec![PreparedSlopeFunction::constant_point(3., 0.30000000000000004).unwrap()],
         policy: FrontOperationPolicy::FrontAlgebra,
     };
-    graph.set_coupled_resources(&[definition.clone()]).unwrap();
+    graph
+        .set_coupled_resources(std::slice::from_ref(&definition))
+        .unwrap();
     assert!(!graph.front_program_domain());
     assert!(graph
         .coupled_kernel()

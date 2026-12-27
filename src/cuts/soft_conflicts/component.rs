@@ -58,8 +58,12 @@ impl ComponentSequence {
             Some(x) if x.is_finite() && b.threshold.is_finite() => {
                 let tolerance = x.abs().max(b.threshold.abs()) * 1e-10 + 1e-6;
                 match b.sense {
-                    ComponentSense::GreaterEqual => !(x < b.threshold - tolerance),
-                    ComponentSense::LessEqual => !(b.threshold < x - tolerance),
+                    ComponentSense::GreaterEqual => {
+                        x.partial_cmp(&(b.threshold - tolerance)) != Some(std::cmp::Ordering::Less)
+                    }
+                    ComponentSense::LessEqual => {
+                        b.threshold.partial_cmp(&(x - tolerance)) != Some(std::cmp::Ordering::Less)
+                    }
                 }
             }
             _ => false,

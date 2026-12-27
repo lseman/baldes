@@ -4,6 +4,7 @@ use super::*;
 impl<const D: usize> Solver<D> {
     /// Run a pricing operation under a temporary tighter budget, restoring it
     /// before returning either a result or an error.
+    #[cfg(any(feature = "clp", test))]
     pub(crate) fn with_pricing_budget<T>(
         &mut self,
         remaining: std::time::Duration,
@@ -18,6 +19,7 @@ impl<const D: usize> Solver<D> {
 
     /// Temporarily require unrounded cut duals and exact knapsack coefficients.
     /// Nested calls restore the enclosing mode, including after an error.
+    #[cfg(any(feature = "clp", test))]
     pub(crate) fn with_exact_pricing<T>(
         &mut self,
         remaining: std::time::Duration,

@@ -70,7 +70,7 @@ impl<const COVERING: bool> LocalSearch<COVERING> {
                 continue;
             }
             let ratio = violation / rhs;
-            if !(ratio > self.violation_tolerance) {
+            if ratio.partial_cmp(&self.violation_tolerance) != Some(std::cmp::Ordering::Greater) {
                 continue;
             }
             if num_rows_cut == 4 {

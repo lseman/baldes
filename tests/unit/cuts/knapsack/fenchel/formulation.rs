@@ -99,7 +99,7 @@ fn full_integer_pattern_lp_checks_sparse_separation_and_quantized_validity() {
             let demand: Vec<_> = (1..=capacity)
                 .map(|load| {
                     seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-                    if case == 0 || (case % 2 == 0 && (seed >> 32) % 3 != 0) {
+                    if case == 0 || (case % 2 == 0 && !(seed >> 32).is_multiple_of(3)) {
                         0.
                     } else if case == 1 {
                         1. / (capacity / load) as f64 / capacity as f64

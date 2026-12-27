@@ -55,7 +55,7 @@ impl CutRegistry {
             || p.max_rank > 8
             || p.max_cuts < 1
             || customers.len() >= 1024
-            || !(p.violation_epsilon > 0.)
+            || p.violation_epsilon.partial_cmp(&0.) != Some(std::cmp::Ordering::Greater)
         {
             return Err(invalid("native rank-one separation parameters"));
         }

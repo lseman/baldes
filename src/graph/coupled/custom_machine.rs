@@ -31,14 +31,14 @@ impl Default for CustomMachineTrace {
 impl CustomMachineState {
     /// Apply the forward arc callback and return its literal contribution.
     pub fn extend_forward(&mut self, increment: f64, weight: f64) -> f64 {
-        self.cost = (increment + self.value) * weight + self.cost;
+        self.cost += (increment + self.value) * weight;
         self.value += increment;
         self.value * weight
     }
 
     /// Apply the backward arc callback and return its literal contribution.
     pub fn extend_backward(&mut self, increment: f64, weight: f64) -> f64 {
-        self.cost = (weight + self.value) * increment + self.cost;
+        self.cost += (weight + self.value) * increment;
         self.value += weight;
         self.value * increment
     }
@@ -57,7 +57,8 @@ impl CustomMachineState {
     /// Label wrapper accumulators can differ and are retained separately.
     pub fn concatenate_cost(&self, backward: &Self, previous: f64) -> Option<f64> {
         let cross = self.concatenate(backward);
-        Self::contribution_accepted(cross).then(|| ((cross + self.cost) + backward.cost) + previous)
+        Self::contribution_accepted(cross)
+            .then_some(((cross + self.cost) + backward.cost) + previous)
     }
 
     /// The forward/forward overload contributes zero.

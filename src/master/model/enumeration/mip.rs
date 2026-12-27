@@ -1,4 +1,6 @@
 //! Solve enumerated integer masters and verify original-domain encoding.
+type MipSolution = (f64, Vec<FixedRoute>, Vec<(i32, f64)>);
+
 use super::*;
 
 // Proof outcomes require the finite LP encoding to preserve original costs,
@@ -149,10 +151,7 @@ impl<const D: usize> NodeSnapshot<D> {
     /// A solution is accepted only after exact replay in the original model;
     /// its objective is that replay's upward bound. The MIP bound is never
     /// used, because absent columns can be cheaper.
-    pub fn solve_restricted_mip(
-        &self,
-        options: &MipOptions,
-    ) -> Result<Option<(f64, Vec<FixedRoute>, Vec<(i32, f64)>)>> {
+    pub fn solve_restricted_mip(&self, options: &MipOptions) -> Result<Option<MipSolution>> {
         #[cfg(not(feature = "highs"))]
         {
             let _ = options;

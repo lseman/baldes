@@ -94,8 +94,8 @@ fn sparse_state_support_tracks_changed_rows_across_zero_multipliers() {
 fn reused_state_bitmaps_clear_old_assignments_and_truncated_words() {
     let columns: Vec<_> = (0..129)
         .map(|i| ColumnInfo {
-            packing_set_count: vec![(i % 2) as i32, ((i + 1) % 2) as i32],
-            covering_set_count: vec![((i + 1) % 2) as i32, (i % 2) as i32],
+            packing_set_count: vec![(i % 2), ((i + 1) % 2)],
+            covering_set_count: vec![((i + 1) % 2), (i % 2)],
             ..Default::default()
         })
         .collect();
@@ -126,7 +126,7 @@ fn reused_state_bitmaps_clear_old_assignments_and_truncated_words() {
                 }
                 assert_eq!(bitmaps.len(), 3);
                 for (state, bitmap) in bitmaps.iter().enumerate() {
-                    assert_eq!(bitmap.len(), (n as usize + 63) / 64);
+                    assert_eq!(bitmap.len(), (n as usize).div_ceil(64));
                     for position in 0..bitmap.len() * 64 {
                         let expected = if position < n as usize {
                             let counts = if covering {

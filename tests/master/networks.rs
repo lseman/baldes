@@ -518,8 +518,10 @@ fn once_per_route_coefficients_and_invalid_node_requests() {
 #[test]
 fn assignment_tree_matches_exhaustive_integer_covers() {
     use baldes::master::tree::TreeStatus;
-    let mut opts = baldes::master::tree::ModelTreeOptions::default();
-    opts.node = options();
+    let mut opts = baldes::master::tree::ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     // Native `ApplyStrongBranchingEvaluation` defaults to false; this
     // trajectory is the plain route-count split without strong trials.
     opts.branching_registry
@@ -583,8 +585,10 @@ fn phase_one_closes_infeasible_multiplicity_children_and_original_empty_rows() {
         &[(1., &[0, 1]), (1., &[1, 2]), (1., &[0, 2])],
         3,
     )];
-    let mut opts = baldes::master::tree::ModelTreeOptions::default();
-    opts.node = options();
+    let opts = baldes::master::tree::ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     let result = baldes::master::tree::solve(problem, opts.clone()).unwrap();
     assert_eq!(result.status, TreeStatus::Infeasible);
     assert_eq!(result.open_nodes, 0);
@@ -788,8 +792,10 @@ fn rounded_resource_profiles_do_not_authorize_fixed_routes_or_incumbents() {
     let root = model::solve(problem.clone(), options()).unwrap();
     assert!(!root.routes.is_empty());
     assert!(root.snapshot.fix_route(0, 1.).is_err());
-    let mut opts = baldes::master::tree::ModelTreeOptions::default();
-    opts.node = options();
+    let opts = baldes::master::tree::ModelTreeOptions {
+        node: options(),
+        ..Default::default()
+    };
     let result = baldes::master::tree::solve(problem, opts).unwrap();
     assert_eq!(result.status, TreeStatus::Incomplete);
     assert_eq!(result.open_nodes, 1);

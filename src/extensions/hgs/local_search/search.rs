@@ -8,9 +8,9 @@ impl<'p> HGSLocalSearch<'p> {
         let total_nodes = nb_clients + 2 * nb_vehicles + 1;
 
         let mut nodes = vec![Node::default(); total_nodes];
-        for i in 1..=nb_clients {
-            nodes[i].cour = i as i32;
-            nodes[i].is_depot = false;
+        for (i, node) in nodes[..=nb_clients].iter_mut().enumerate().skip(1) {
+            node.cour = i as i32;
+            node.is_depot = false;
         }
 
         let routes = (0..nb_vehicles)
@@ -99,7 +99,6 @@ impl<'p> HGSLocalSearch<'p> {
             ProblemType::Vrptw | ProblemType::Evrp
         ) {
             (tw_data.time_warp + (tw_data.latest_release_time - tw_data.latest_arrival).max(0.))
-                as f64
                 * self.penalty_time_warp_ls
         } else {
             0.0
@@ -191,7 +190,7 @@ impl<'p> HGSLocalSearch<'p> {
             rng.shuffle(&mut self.order_routes);
             // Shuffle neighborhoods only sporadically to avoid O(n^2) work.
             for i in 1..=self.params.nb_clients as usize {
-                if rng.next() % self.nb_granular as u64 == 0 {
+                if rng.next().is_multiple_of(self.nb_granular as u64) {
                     rng.shuffle(&mut self.correlated_vertices[i]);
                 }
             }

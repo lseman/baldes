@@ -33,7 +33,7 @@ pub(in crate::master::model) fn valid_bounds(bounds: Bounds) -> bool {
 pub(in crate::master::model) fn decode(tag: i32) -> Option<(usize, f64)> {
     (tag <= -2).then(|| {
         let code = (-i64::from(tag) - 2) as usize;
-        (code / 2, if code % 2 == 0 { 1. } else { -1. })
+        (code / 2, if code.is_multiple_of(2) { 1. } else { -1. })
     })
 }
 pub(in crate::master::model) fn upper(variable: &MasterVariable, sign: f64) -> f64 {

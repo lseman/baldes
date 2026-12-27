@@ -34,10 +34,7 @@ impl ExactState {
         Self {
             load: 0.0f64.to_bits(),
             time: (!omit_time).then(|| problem.windows[0].0.to_bits()),
-            visited: vec![
-                0;
-                problem.demands.len() / 64 + usize::from(problem.demands.len() % 64 != 0)
-            ],
+            visited: vec![0; problem.demands.len().div_ceil(64)],
         }
     }
 

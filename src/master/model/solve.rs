@@ -568,7 +568,7 @@ pub(super) fn run<const D: usize>(
         if ckpt_state
             .pricing_witness
             .as_ref()
-            .map_or(true, |old| witness.0 < old.0)
+            .is_none_or(|old| witness.0 < old.0)
         {
             ckpt_state.pricing_witness = Some(witness.clone());
         }
@@ -613,7 +613,7 @@ pub(super) fn run<const D: usize>(
             .state
             .pricing_witness
             .as_ref()
-            .map_or(true, |old| witness.0 < old.0)
+            .is_none_or(|old| witness.0 < old.0)
         {
             pass1.snapshot.state.pricing_witness = Some(witness.clone());
         }

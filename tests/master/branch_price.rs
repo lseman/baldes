@@ -366,8 +366,10 @@ fn completed_depth_history_keeps_numerical_and_certified_tree_bounds() {
         let mut controls = options();
         controls.node.cg.bound_mode = mode;
         arc_flow_only(&problem, &mut controls);
-        let mut strong = tree::StrongBranchingOptions::default();
-        strong.use_history_subtree_size = true;
+        let strong = tree::StrongBranchingOptions {
+            use_history_subtree_size: true,
+            ..Default::default()
+        };
         controls
             .branching_registry
             .register(::baldes::master::model::BranchingRegistration::StrongBranching(Some(strong)))

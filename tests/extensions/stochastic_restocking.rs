@@ -523,9 +523,11 @@ fn tree_accepts_an_outward_certified_stochastic_incumbent() {
         .unwrap()
         .total_cost;
     let model = Model::set_partitioning(graph, 1.).unwrap();
-    let mut options = ModelTreeOptions::default();
-    options.node_limit = 0;
-    options.time_limit = std::time::Duration::from_secs(1);
+    let mut options = ModelTreeOptions {
+        node_limit: 0,
+        time_limit: std::time::Duration::from_secs(1),
+        ..Default::default()
+    };
     options.node.cg.time_limit = options.time_limit;
     options.initial_solution = Some((
         expected,
@@ -741,11 +743,7 @@ fn compensated_continuation_dominance_bounds_every_small_common_prefix() {
                             let mut next = routes[j][0];
                             for v in if first == 0 { vec![0] } else { vec![first, 0] } {
                                 let arc = arcs.iter().position(|&a| a == (v, next)).unwrap();
-                                let Some(extended) = resource.extend(&state, arc, false).unwrap()
-                                else {
-                                    return None;
-                                };
-                                state = extended;
+                                state = resource.extend(&state, arc, false).unwrap()?;
                                 next = v;
                             }
                             Some(resource.objective(&state, false).unwrap())

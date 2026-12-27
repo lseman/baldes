@@ -19,9 +19,11 @@ fn fixture() -> Output<2> {
             activity_entries: vec![],
         }],
     };
-    let mut options = Options::default();
-    options.integer_primal_termination = true;
-    options.gap_enumeration = false;
+    let mut options = Options {
+        integer_primal_termination: true,
+        gap_enumeration: false,
+        ..Default::default()
+    };
     options.cg.stabilize = false;
     options.preprocessing.enabled = false;
     solve(problem, options).unwrap()
@@ -131,16 +133,20 @@ fn gap_schedule_requires_a_strict_ten_percent_reduction_and_rejects_nested_trans
 #[test]
 fn resumed_solve_receives_incumbent_authority_only_from_current_options() {
     let output = fixture();
-    let mut configured = Options::default();
-    configured.integer_primal_termination = true;
-    configured.gap_enumeration = false;
-    configured.fixing_upper_bound = Some(2.);
+    let mut configured = Options {
+        integer_primal_termination: true,
+        gap_enumeration: false,
+        fixing_upper_bound: Some(2.),
+        ..Default::default()
+    };
     configured.cg.stabilize = false;
     configured.preprocessing.enabled = false;
     let solved = output.snapshot.solve(configured).unwrap();
     assert_eq!(solved.snapshot.state.tree_incumbent, 2.);
-    let mut lp = Options::default();
-    lp.gap_enumeration = false;
+    let mut lp = Options {
+        gap_enumeration: false,
+        ..Default::default()
+    };
     lp.preprocessing.enabled = false;
     let resumed = solved.snapshot.solve(lp).unwrap();
     assert_eq!(resumed.snapshot.state.tree_incumbent, f64::INFINITY);
@@ -177,9 +183,11 @@ fn multi_network_fixture() -> Output<2> {
         },
         entries: vec![(0, 1.)],
     };
-    let mut options = Options::default();
-    options.integer_primal_termination = true;
-    options.gap_enumeration = false;
+    let mut options = Options {
+        integer_primal_termination: true,
+        gap_enumeration: false,
+        ..Default::default()
+    };
     options.cg.stabilize = false;
     options.preprocessing.enabled = false;
     solve_with_master_variables(problem, vec![variable], options).unwrap()

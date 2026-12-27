@@ -141,7 +141,7 @@ pub(crate) fn changed_along_arc(
             remainder = rest;
             if coefficient != 0 {
                 let charge = coefficient as f64 * t.overflow_cost;
-                *additional = charge + *additional;
+                *additional += charge;
             }
         }
         if remainder > 0 && t.target_word >= 0 {
@@ -159,7 +159,7 @@ pub fn apply_vertex_support(words: &mut [u32], additional: &mut f64, support: &[
         let (coefficient, remainder) = overflow(remainder, f.denominator, f.covering);
         if coefficient != 0 {
             let charge = coefficient as f64 * f.cost;
-            *additional = charge + *additional;
+            *additional += charge;
         }
         let shift = (f.shift as u32) & 31;
         words[f.word as usize] = (original & !(f.mask << shift)) | ((remainder as u32) << shift);
@@ -181,7 +181,7 @@ pub fn change_full_memory_along_arc(
             remainder = rest;
             if coefficient != 0 {
                 let charge = coefficient as f64 * t.overflow_cost;
-                *additional = charge + *additional;
+                *additional += charge;
             }
         }
         if t.target_word < 0 {
@@ -218,7 +218,7 @@ pub fn packed_dominate(
             return false;
         }
     }
-    !(*gap >= 1e-6)
+    (*gap).partial_cmp(&1e-6).is_none_or(|order| order.is_lt())
 }
 /// Cut part of a join at `vertex`: additional costs, then each field whose
 /// summed remainders reach its denominator.
@@ -235,7 +235,7 @@ pub fn concatenation_cost(
         .copied()
         .unwrap_or(0.0);
     let mut total = (forward.1 + backward.1) + potential;
-    total = total + cost;
+    total += cost;
     let mut cost = total;
     let Some(v) = info.vertices.get(vertex) else {
         return cost;
@@ -246,10 +246,10 @@ pub fn concatenation_cost(
         let sum = (a as u32).wrapping_add(b as u32) as i32;
         if f.subtract_cost {
             if -f.denominator <= sum {
-                cost = cost - f.cost;
+                cost -= f.cost;
             }
         } else if f.denominator <= sum {
-            cost = cost + f.cost;
+            cost += f.cost;
         }
     }
     cost

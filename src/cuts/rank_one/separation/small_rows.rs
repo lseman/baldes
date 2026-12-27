@@ -20,10 +20,12 @@ impl Separation {
                     col.packing_set_count[set as usize]
                 };
                 if c > 1 {
-                    lhs = ((c >> 1) as f64) * col.value + lhs;
+                    lhs += ((c >> 1) as f64) * col.value;
                 }
             }
-            if !(lhs > self.params.violation_tolerance) {
+            if lhs.partial_cmp(&self.params.violation_tolerance)
+                != Some(std::cmp::Ordering::Greater)
+            {
                 continue;
             }
             let cut = self.candidate(0.0, kind, 1, -1, 2, vec![1], vec![set]);
@@ -38,10 +40,12 @@ impl Separation {
             for col in columns {
                 let c = col.covering_set_count[set as usize];
                 if c > 0 {
-                    lhs = (((c + 1) >> 1) as f64) * col.value + lhs;
+                    lhs += (((c + 1) >> 1) as f64) * col.value;
                 }
             }
-            if !(1.0 - lhs > self.params.violation_tolerance) {
+            if (1.0 - lhs).partial_cmp(&self.params.violation_tolerance)
+                != Some(std::cmp::Ordering::Greater)
+            {
                 continue;
             }
             let cut = self.candidate(1.0, 1, 1, -1, -2, vec![-1], vec![set]);
@@ -76,7 +80,7 @@ impl Separation {
                 }
                 for k in j + 1..n {
                     let approx = vij + pv[i][k] + pv[j][k];
-                    if !(approx - 1.0 > tolerance) {
+                    if (approx - 1.0).partial_cmp(&tolerance) != Some(std::cmp::Ordering::Greater) {
                         continue;
                     }
                     let mut lhs = 0.0;
@@ -87,7 +91,7 @@ impl Separation {
                             lhs += col.value;
                         }
                     }
-                    if !(lhs - 1.0 > tolerance) {
+                    if (lhs - 1.0).partial_cmp(&tolerance) != Some(std::cmp::Ordering::Greater) {
                         continue;
                     }
                     found.push((
@@ -113,9 +117,9 @@ impl Separation {
                     for col in columns {
                         let cc = &col.covering_set_count;
                         let sum = cc[j] + cc[i] + cc[k] + 1;
-                        lhs = ((sum / 2) as f64) * col.value + lhs;
+                        lhs += ((sum / 2) as f64) * col.value;
                     }
-                    if !(2.0 - lhs > tolerance) {
+                    if (2.0 - lhs).partial_cmp(&tolerance) != Some(std::cmp::Ordering::Greater) {
                         continue;
                     }
                     found.push((

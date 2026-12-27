@@ -76,6 +76,7 @@ impl RestockingResource {
         resource.prefix_error = certificate::dominance_roundoff(&resource);
         Ok(resource)
     }
+    #[cfg(any(feature = "clp", test))]
     pub(crate) fn with_reversed_pricing(mut self) -> Self {
         self.reversed = true;
         self

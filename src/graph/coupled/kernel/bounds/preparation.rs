@@ -18,7 +18,7 @@ pub(in super::super) fn completion_hops<const D: usize>(g: &Graph<D>) -> Option<
         .reduce(usize::min);
     // Only scan the physical topology when cumulative resources need a
     // finite hop proof and the existing bound could be improved by a DAG.
-    if hops.map_or(true, |bound| bound > simple_hops) && g.is_acyclic() {
+    if hops.is_none_or(|bound| bound > simple_hops) && g.is_acyclic() {
         hops = Some(simple_hops);
     }
     hops

@@ -32,14 +32,14 @@ impl<'p> HGSLocalSearch<'p> {
         let v_prev_cour = self.nodes[v_prev].cour as usize;
         let y_cour = self.nodes[y].cour as usize;
 
-        let mut cost_supp_u = (self.params.time_cost.get(u_prev_cour, v_cour)
+        let mut cost_supp_u = self.params.time_cost.get(u_prev_cour, v_cour)
             + self.params.time_cost.get(v_cour, x_cour)
             - self.params.time_cost.get(u_prev_cour, u_cour)
-            - self.params.time_cost.get(u_cour, x_cour)) as f64;
-        let mut cost_supp_v = (self.params.time_cost.get(v_prev_cour, u_cour)
+            - self.params.time_cost.get(u_cour, x_cour);
+        let mut cost_supp_v = self.params.time_cost.get(v_prev_cour, u_cour)
             + self.params.time_cost.get(u_cour, y_cour)
             - self.params.time_cost.get(v_prev_cour, v_cour)
-            - self.params.time_cost.get(v_cour, y_cour)) as f64;
+            - self.params.time_cost.get(v_cour, y_cour);
 
         let r_u = self.nodes[u].route_idx as usize;
         let r_v = self.nodes[v].route_idx as usize;
@@ -188,14 +188,14 @@ impl<'p> HGSLocalSearch<'p> {
         let v_prev_cour = self.nodes[v_prev].cour as usize;
         let y_cour = self.nodes[y].cour as usize;
 
-        let mut cost_supp_u = (self.params.time_cost.get(u_prev_cour, v_cour)
+        let mut cost_supp_u = self.params.time_cost.get(u_prev_cour, v_cour)
             + self.params.time_cost.get(v_cour, x_next_cour)
             - self.params.time_cost.get(u_prev_cour, u_cour)
-            - self.params.time_cost.get(x_cour, x_next_cour)) as f64;
-        let mut cost_supp_v = (self.params.time_cost.get(v_prev_cour, u_cour)
+            - self.params.time_cost.get(x_cour, x_next_cour);
+        let mut cost_supp_v = self.params.time_cost.get(v_prev_cour, u_cour)
             + self.params.time_cost.get(x_cour, y_cour)
             - self.params.time_cost.get(v_prev_cour, v_cour)
-            - self.params.time_cost.get(v_cour, y_cour)) as f64;
+            - self.params.time_cost.get(v_cour, y_cour);
 
         let r_u = self.nodes[u].route_idx as usize;
         let r_v = self.nodes[v].route_idx as usize;
@@ -352,14 +352,14 @@ impl<'p> HGSLocalSearch<'p> {
         let v_prev_cour = self.nodes[v_prev].cour as usize;
         let y_next_cour = self.nodes[y_next].cour as usize;
 
-        let mut cost_supp_u = (self.params.time_cost.get(u_prev_cour, v_cour)
+        let mut cost_supp_u = self.params.time_cost.get(u_prev_cour, v_cour)
             + self.params.time_cost.get(y_cour, x_next_cour)
             - self.params.time_cost.get(u_prev_cour, u_cour)
-            - self.params.time_cost.get(x_cour, x_next_cour)) as f64;
-        let mut cost_supp_v = (self.params.time_cost.get(v_prev_cour, u_cour)
+            - self.params.time_cost.get(x_cour, x_next_cour);
+        let mut cost_supp_v = self.params.time_cost.get(v_prev_cour, u_cour)
             + self.params.time_cost.get(x_cour, y_next_cour)
             - self.params.time_cost.get(v_prev_cour, v_cour)
-            - self.params.time_cost.get(y_cour, y_next_cour)) as f64;
+            - self.params.time_cost.get(y_cour, y_next_cour);
 
         let r_u = self.nodes[u].route_idx as usize;
         let r_v = self.nodes[v].route_idx as usize;

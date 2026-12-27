@@ -552,7 +552,9 @@ fn optimize_inner<M: LpMaster, P: FnMut(usize, &[f64]) -> Result<Answer>, C: Con
                 }
                 if !columns_only {
                     let slack = pricing.phase_walk.bound.abs().max(pass_bound.abs()) * 1e-10 + 1e-6;
-                    if !(pricing.phase_walk.bound - slack > pass_bound) {
+                    if (pricing.phase_walk.bound - slack).partial_cmp(&pass_bound)
+                        != Some(std::cmp::Ordering::Greater)
+                    {
                         pricing.phase_walk.bound = pass_bound;
                     }
                 }

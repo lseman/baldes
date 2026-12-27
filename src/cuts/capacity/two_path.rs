@@ -43,28 +43,31 @@ impl Separation {
                 if c.customers.test(j) {
                     continue;
                 }
-                if !(self.demands[j] > 1e-6) {
+                if self.demands[j].partial_cmp(&1e-6) != Some(std::cmp::Ordering::Greater) {
                     continue;
                 }
-                if !(self.demands[j] + c.demand < self.capacity + 1e-6) {
+                if (self.demands[j] + c.demand).partial_cmp(&(self.capacity + 1e-6))
+                    != Some(std::cmp::Ordering::Less)
+                {
                     continue;
                 }
-                if !((c.cut_weight + c.vector_30[j]) - c.vector_18[j]
-                    < 4.0 - self.params.violation_tolerance)
+                if ((c.cut_weight + c.vector_30[j]) - c.vector_18[j])
+                    .partial_cmp(&(4.0 - self.params.violation_tolerance))
+                    != Some(std::cmp::Ordering::Less)
                 {
                     continue;
                 }
                 c.size += 1;
-                c.cut_weight = (c.vector_30[j] - c.vector_18[j]) + c.cut_weight;
-                c.demand = c.demand + self.demands[j];
+                c.cut_weight += c.vector_30[j] - c.vector_18[j];
+                c.demand += self.demands[j];
                 c.customers.set(j);
                 for &nb in &self.graph.neighbours[j] {
                     if c.customers.test(nb) {
                         continue;
                     }
                     let w = self.graph.flow[j][nb];
-                    c.vector_18[nb] = c.vector_18[nb] + w;
-                    c.vector_30[nb] = c.vector_30[nb] - w;
+                    c.vector_18[nb] += w;
+                    c.vector_30[nb] -= w;
                 }
                 self.kohl_greedy::<MEMO>(c, visited);
                 for &nb in &self.graph.neighbours[j] {
@@ -72,14 +75,14 @@ impl Separation {
                         continue;
                     }
                     let w = self.graph.flow[j][nb];
-                    c.vector_18[nb] = c.vector_18[nb] - w;
-                    c.vector_30[nb] = c.vector_30[nb] + w;
+                    c.vector_18[nb] -= w;
+                    c.vector_30[nb] += w;
                 }
                 c.customers.reset(j);
                 leaf = false;
-                c.demand = c.demand - self.demands[j];
+                c.demand -= self.demands[j];
                 c.size -= 1;
-                c.cut_weight = c.cut_weight - (c.vector_30[j] - c.vector_18[j]);
+                c.cut_weight -= c.vector_30[j] - c.vector_18[j];
             }
             if !leaf {
                 return;
@@ -100,7 +103,7 @@ impl Separation {
         };
         for i in 0..n {
             for &nb in &self.graph.neighbours[i] {
-                growth.vector_30[i] = growth.vector_30[i] + self.graph.flow[i][nb];
+                growth.vector_30[i] += self.graph.flow[i][nb];
             }
         }
         let mut visited = HashSet::new();
@@ -120,7 +123,8 @@ impl Separation {
                 }
             }
             compute_violation(&self.graph, n, self.capacity, &mut cut, 2);
-            if !(cut.violation > self.params.violation_tolerance)
+            if cut.violation.partial_cmp(&self.params.violation_tolerance)
+                != Some(std::cmp::Ordering::Greater)
                 || self.pulse.is_subset_time_feasible(&elements)
             {
                 continue;

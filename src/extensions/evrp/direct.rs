@@ -357,7 +357,7 @@ impl Problem {
                     if result
                         .best_route
                         .as_ref()
-                        .map_or(false, |r| rc >= r.reduced_cost)
+                        .is_some_and(|r| rc >= r.reduced_cost)
                     {
                         continue;
                     }
@@ -411,7 +411,7 @@ impl Problem {
                     if result
                         .best_route
                         .as_ref()
-                        .map_or(true, |r| reduced_cost < r.reduced_cost)
+                        .is_none_or(|r| reduced_cost < r.reduced_cost)
                     {
                         result.best_route = Some(PricedRoute {
                             charging: ChargingSolution { visits, schedule },
@@ -480,7 +480,7 @@ impl Problem {
             .fold(f64::INFINITY, f64::min);
         let time_bound = ((depot.window.1 - time).max(0.0) / min_time).ceil() + 1.0;
         if customers == 0
-            || (no_stations && max_arcs >= customers + 1)
+            || (no_stations && max_arcs > customers)
             || (min_time > 0.0 && (max_arcs as f64) >= time_bound)
         {
             return EvPricingStatus::Complete;

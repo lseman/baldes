@@ -275,7 +275,7 @@ fn integral_path_parity<const D: usize>(graph: &Graph<D>, arcs: &[(i32, f64)]) -
             }
         }
     }
-    potentials[graph.sink].map_or(true, |potential| potential == 0)
+    potentials[graph.sink].is_none_or(|potential| potential == 0)
 }
 
 fn exact_coefficient(values: impl Iterator<Item = f64>) -> Result<f64> {

@@ -33,7 +33,7 @@ fn instance(n: usize, seed: u64) -> Instance {
         .map(|a| {
             points
                 .iter()
-                .map(|b| ((a.0 - b.0) as f64).hypot(a.1 - b.1).round() + 1.)
+                .map(|b| (a.0 - b.0).hypot(a.1 - b.1).round() + 1.)
                 .collect()
         })
         .collect();
@@ -210,7 +210,7 @@ fn time_window_selection_generators_sum_arc_copies_and_restrict_both_children() 
             if (value - value.round()).abs() > 1e-6
                 && best_arc
                     .as_ref()
-                    .map_or(true, |b| fraction_score(value) < b.0)
+                    .is_none_or(|b| fraction_score(value) < b.0)
             {
                 best_arc = Some((fraction_score(value), ids, value));
             }
@@ -261,7 +261,7 @@ fn time_window_selection_generators_sum_arc_copies_and_restrict_both_children() 
             if (value - value.round()).abs() > 1e-6
                 && best_selection
                     .as_ref()
-                    .map_or(true, |b| fraction_score(value) < b.0)
+                    .is_none_or(|b| fraction_score(value) < b.0)
             {
                 best_selection = Some((fraction_score(value), vertex, window, value));
             }

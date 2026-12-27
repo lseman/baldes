@@ -55,7 +55,7 @@ impl IncidenceCutSeparator {
         })
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "clp"))]
     pub(crate) fn generated_cut_count(&self) -> i32 {
         self.state.next_cut_id
     }

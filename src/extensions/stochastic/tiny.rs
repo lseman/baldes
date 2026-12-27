@@ -121,7 +121,7 @@ impl Search<'_> {
             let next_mask = mask | bit;
             if self.best[next_mask]
                 .as_ref()
-                .map_or(true, |(_, old)| evaluation.total_cost < old.total_cost)
+                .is_none_or(|(_, old)| evaluation.total_cost < old.total_cost)
             {
                 self.best[next_mask] = Some((route.clone(), evaluation));
             }

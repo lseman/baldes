@@ -394,8 +394,10 @@ fn relaxed_vertex_selection_matches_exact_master_and_never_accepts_improper_incu
             }
             let kernel = graph.coupled_kernel().unwrap().clone();
             let problem = Problem::set_partitioning(graph, 2.).unwrap();
-            let mut options = Options::default();
-            options.integer_primal_termination = true;
+            let mut options = Options {
+                integer_primal_termination: true,
+                ..Default::default()
+            };
             options.cg.stabilize = false;
             options
                 .pricing_options

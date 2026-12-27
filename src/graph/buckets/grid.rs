@@ -301,13 +301,13 @@ impl BucketGraph {
             if self.paired_vertices.as_ref().is_some_and(|known| !known[v]) {
                 continue;
             }
-            for r in 0..self.dimensions {
+            for (r, step) in unit[..self.dimensions].iter_mut().enumerate() {
                 for x in [self.lower[v][r], self.upper[v][r]] {
                     let scaled = (10000. * x).ceil();
                     if !scaled.is_finite() || scaled.abs() > MAX_EXACT_INTEGER {
                         return Err(invalid("bucket grid unit overflows integer domain"));
                     }
-                    unit[r] = gcd(unit[r], (scaled as i64).unsigned_abs());
+                    *step = gcd(*step, (scaled as i64).unsigned_abs());
                 }
             }
         }

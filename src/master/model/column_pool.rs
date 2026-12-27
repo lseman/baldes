@@ -91,9 +91,10 @@ impl Pool {
             };
             if oracle.multiplicity_upper() == 0.
                 || seed.route.arcs.iter().any(|id| {
-                    oracle.index.get(id).map_or(true, |&a| {
-                        oracle.proved_zero_arcs.get(a).copied().unwrap_or(false)
-                    })
+                    oracle
+                        .index
+                        .get(id)
+                        .is_none_or(|&a| oracle.proved_zero_arcs.get(a).copied().unwrap_or(false))
                 })
             {
                 continue;

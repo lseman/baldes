@@ -576,8 +576,10 @@ fn variable_boxes_reject_unknown_or_unproved_inputs_before_zero_budget_returns()
             }],
         },
     ] {
-        let mut options = ModelTreeOptions::default();
-        options.node_limit = 0;
+        let mut options = ModelTreeOptions {
+            node_limit: 0,
+            ..Default::default()
+        };
         options.node.variable_boxes = vec![definition];
         let mut graph = Graph::<2>::new(3, 0).unwrap();
         graph.add_arc(0, 1, 1.).unwrap();
@@ -619,8 +621,10 @@ fn variable_box_zero_budget_validation_rejects_bad_graph_without_walking_it() {
             activity_entries: vec![],
         }],
     };
-    let mut options = ModelTreeOptions::default();
-    options.node_limit = 0;
+    let mut options = ModelTreeOptions {
+        node_limit: 0,
+        ..Default::default()
+    };
     options.node.variable_boxes = vec![VariableBox {
         network: 7,
         variables: vec![ArcVariableBound {

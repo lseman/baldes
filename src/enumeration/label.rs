@@ -68,7 +68,7 @@ impl<'a> CutTables<'a> {
         }
         Ok(())
     }
-    pub(super) fn to_vertex<const D: usize>(&self, label: &mut Label<D>) -> Result<()> {
+    pub(super) fn apply_vertex<const D: usize>(&self, label: &mut Label<D>) -> Result<()> {
         state::apply_vertex_support(
             &mut label.cut_words,
             &mut label.cut_cost,
