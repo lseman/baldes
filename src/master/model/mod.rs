@@ -55,9 +55,7 @@ pub use activity_rows::{AccumulatedActivityCoefficients, AccumulatedActivityEntr
 pub use presence_rows::PresenceCoefficients;
 pub use resource_groups::{ResourceGroupCandidate, ResourceGroupMember};
 pub use resource_rows::ResourceKnapsackCoefficients;
-#[path = "../preprocessing/flow/model/mod.rs"]
 mod flow_adapter;
-#[path = "../preprocessing/model.rs"]
 mod preprocessing_adapter;
 mod route_bounds;
 pub mod separation;
@@ -85,7 +83,6 @@ pub(super) mod path_counts;
 pub use clusters::NetworkClusterBranching;
 pub use packing::{NetworkPackingAssignment, PackingBranching};
 pub use path_counts::PathsPerNetworkBranching;
-#[path = "../tree/strong/model.rs"]
 mod model_strong;
 mod variables;
 pub use enumeration::{
@@ -97,7 +94,6 @@ pub use model_mapping::{
 };
 pub use model_strong::{MappedBranchEvaluation, MappedEvaluationKind};
 pub use nonlinear::{RankOneCoefficients, RegisteredCutCoefficients};
-#[path = "../tree/adapters/model/mod.rs"]
 pub(crate) mod tree_adapter;
 pub use lifecycle::{Assignment, FixedRoute, NodeSnapshot, RowCoefficients};
 use tree_adapter::{

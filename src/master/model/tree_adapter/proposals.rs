@@ -383,5 +383,5 @@ pub(in crate::master::model) fn refresh_resource<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/model/network_proposal_tests.rs"]
+#[path = "../../../../tests/unit/master/model/network_proposal_tests.rs"]
 mod tests;

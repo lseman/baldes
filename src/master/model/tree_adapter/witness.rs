@@ -329,5 +329,5 @@ pub(super) fn install_initial<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/witness_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/witness_tests.rs"]
 mod tests;

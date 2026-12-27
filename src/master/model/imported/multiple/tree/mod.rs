@@ -15,7 +15,7 @@ pub struct ImportTreeSolution {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/imported_oracle_tests.rs"]
+#[path = "../../../../../../tests/unit/master/tree/imported_oracle_tests.rs"]
 mod oracle_tests;
 #[derive(Clone, Debug)]
 struct Pending<const D: usize> {

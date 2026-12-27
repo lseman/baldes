@@ -2,7 +2,6 @@
 use super::*;
 mod driver;
 mod restrictions;
-#[path = "../../../tree/adapters/imported/mod.rs"]
 pub(super) mod tree;
 pub use tree::{ImportTree, ImportTreeProgress, ImportTreeSolution};
 

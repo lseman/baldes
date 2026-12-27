@@ -278,5 +278,5 @@ fn residual_greedy_cost<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/master/tree/column_selection_tests.rs"]
+#[path = "../../../../../tests/unit/master/tree/column_selection_tests.rs"]
 mod tests;

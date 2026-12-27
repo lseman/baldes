@@ -508,11 +508,11 @@ fn solve_split<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/model_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/model_tests.rs"]
 mod tree_search_tests;
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/model/stalled_bound_tests.rs"]
+#[path = "../../../../tests/unit/master/model/stalled_bound_tests.rs"]
 mod stalled_bound_tests;
 
 impl<const D: usize> crate::master::tree::TreeInput for Problem<D> {

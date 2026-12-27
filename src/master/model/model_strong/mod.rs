@@ -3,15 +3,10 @@
 use super::*;
 use crate::master::tree::strong;
 
-#[path = "model/admission.rs"]
 mod admission;
-#[path = "model/history.rs"]
 mod history;
-#[path = "model/ordering.rs"]
 mod ordering;
-#[path = "model/proposal.rs"]
 mod proposal;
-#[path = "model/selection.rs"]
 mod selection;
 
 use admission::*;

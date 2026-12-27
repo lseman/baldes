@@ -22,8 +22,8 @@ containing that network use the same master framework. See the
 | `src/master/formulation/` | Shared restricted-master construction and dynamic row insertion |
 | `src/master/cg/` | Column-generation lifecycle, artificial columns, pools, restarts and handoffs |
 | `src/master/pricing/` | Scheduling and feedback aggregation across enabled network oracles |
-| `src/master/preprocessing/` | Propagation, conservation rows and model preprocessing adapters |
-| `src/master/tree/` | Shared lifecycle, frontier, policies, history, strong branching and adapters |
+| `src/master/preprocessing/` | Shared propagation and conservation rows |
+| `src/master/tree/` | Shared lifecycle, frontier, policies, history and strong branching |
 | `src/master/stabilization/` | Smoothing, proximal stabilization and curvature rules |
 | `src/master/solvers/` | Clp, HiGHS, Gurobi and shared integer-copy controls |
 | `src/extensions/` | HGS, AILS-II, IPM, EVRP, p-step, robust/stochastic routing and column elimination |
@@ -33,15 +33,12 @@ containing that network use the same master framework. See the
 | `python/rust/src/frontend/` | One `_solve` transport and private routing/network input compilers |
 
 `master::model::Problem` owns shared rows and a network collection.
-Customer/fleet inputs compile into that model through `inputs/root.rs` and
-`bin/baldes/cli/routing.rs`; they use the same network solve path. The physical source
-owners for tree and preprocessing algorithms are `master/tree` and
-`master/preprocessing`; their model-specific files live under those owners.
-
-Private adapters can be attached to their data-owning Rust module through
-`#[path]`. That preserves field privacy while keeping a single physical source
-for the implementation. Public callers use the parent's exported interface,
-not private attachment names such as `tree_adapter` or `flow_adapter`.
+Customer and fleet inputs compile into that model through `inputs/root.rs` and
+`bin/baldes/cli/routing.rs`. Shared algorithms live in `master/tree/` and
+`master/preprocessing/`. Their model-specific adapters live under
+`master/model/` so the files follow the Rust module hierarchy and can access
+private model state. Public callers use the existing exports in
+`master::model` and `master::tree`.
 
 ## Finding the right file
 
@@ -57,7 +54,9 @@ not private attachment names such as `tree_adapter` or `flow_adapter`.
 | Propagation or flow rows | `master/preprocessing/`, including shared `flow/mod.rs` |
 | Node dispatch / budgets | `master/tree/driver.rs` |
 | Open-node priority / overflow | `master/tree/frontier.rs` |
-| Model/imported tree interpretation | `master/tree/adapters/` |
+| Network preprocessing and flow relaxation | `master/model/preprocessing_adapter.rs`, `master/model/flow_adapter/` |
+| Network tree and strong branching | `master/model/tree_adapter/`, `master/model/model_strong/` |
+| Imported tree search | `master/model/imported/multiple/tree/` |
 | CLI parsing and result output | `bin/baldes/cli.rs` |
 | Python scalar/array normalization | `python/pybaldes/solve.py` |
 
@@ -77,8 +76,8 @@ or moving long argument lists behind pass-through helpers.
 - `internal/` and `working/`: ignored local investigations and experiments.
 
 Test bodies and fixtures stay outside `src/`. Most unit paths mirror their
-implementation owner; the `#[path]` declaration is authoritative where a private
-adapter belongs to another logical Rust module.
+implementation owner. Follow the test module’s `#[path]` declaration to locate
+existing suites grouped by algorithm.
 
 The current separation gives one owner to master construction, network pricing
 coordination, preprocessing and tree orchestration. Model-specific data and

@@ -84,5 +84,5 @@ pub(super) fn derive(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/model/preprocessing_flow/links/tests.rs"]
+#[path = "../../../../tests/unit/master/model/preprocessing_flow/links/tests.rs"]
 mod tests;

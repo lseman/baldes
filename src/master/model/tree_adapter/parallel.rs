@@ -143,5 +143,5 @@ pub(super) fn evaluate<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/parallel_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/parallel_tests.rs"]
 mod tests;

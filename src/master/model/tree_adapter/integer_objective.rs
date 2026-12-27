@@ -48,5 +48,5 @@ pub(super) fn validate<const D: usize>(start: &Start<D>, options: &ModelTreeOpti
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/tree_controls_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/tree_controls_tests.rs"]
 mod tests;

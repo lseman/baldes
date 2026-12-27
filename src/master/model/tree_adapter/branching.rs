@@ -256,5 +256,5 @@ fn resource_or_assignment_children<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/model/network_branching_tests.rs"]
+#[path = "../../../../tests/unit/master/model/network_branching_tests.rs"]
 mod tests;

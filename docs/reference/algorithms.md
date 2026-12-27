@@ -122,14 +122,14 @@ finish successfully.
 
 ## Tree search and strong branching
 
-[Tree setup](../../src/master/tree/adapters/model/setup.rs) validates fresh
+[Tree setup](../../src/master/model/tree_adapter/setup.rs) validates fresh
 problems and resumed snapshots with the same branch-family checks. Resumed
 nodes supply their own shared rows, forbidden arcs and incidence configuration.
-[Tree settings](../../src/master/tree/adapters/model/settings.rs) define
+[Tree settings](../../src/master/model/tree_adapter/settings.rs) define
 defaults, child directions and gap tolerances.
 
-[Strong branching](../../src/master/tree/strong/model.rs) runs the trial
-phases. The [supporting modules](../../src/master/tree/strong/model/) separate
+[Strong branching](../../src/master/model/model_strong/mod.rs) runs the trial
+phases. The [supporting modules](../../src/master/model/model_strong/) separate
 the decisions made before, during and after those trials.
 
 | Module | Responsibility |

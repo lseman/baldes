@@ -244,5 +244,5 @@ pub(super) fn run<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/primal_callback_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/primal_callback_tests.rs"]
 mod tests;

@@ -386,5 +386,5 @@ pub(super) fn run<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/local_search_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/local_search_tests.rs"]
 mod tests;

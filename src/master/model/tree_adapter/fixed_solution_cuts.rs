@@ -167,5 +167,5 @@ pub(super) fn prepare_with_routes<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/fixed_solution_cut_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/fixed_solution_cut_tests.rs"]
 mod tests;

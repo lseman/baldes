@@ -613,9 +613,9 @@ fn fix_variable<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/diving_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/diving_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/master/tree/master_heuristic_tests.rs"]
+#[path = "../../../../tests/unit/master/tree/master_heuristic_tests.rs"]
 mod master_heuristic_tests;
