@@ -1,6 +1,11 @@
 //! Arc-local numeric programs and affine maps, shared by all physical labels.
-use super::affine::BackwardAffineMap;
 use super::*;
+
+mod affine;
+mod continuation;
+
+use affine::BackwardAffineMap;
+pub(super) use continuation::Continuation;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum NumericOperation {

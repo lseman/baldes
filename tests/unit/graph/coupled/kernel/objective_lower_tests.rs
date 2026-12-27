@@ -1,4 +1,5 @@
 use super::*;
+use crate::graph::coupled::PiecewiseLinearFunction;
 
 #[test]
 fn encoded_literal_slope_costs_have_a_polynomial_directed_bound() {

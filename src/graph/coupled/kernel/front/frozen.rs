@@ -4,7 +4,7 @@
 //! must contain the complete current front, and every charge must be zero (or
 //! suppressed). Existing knots then survive every merge, interpolation clamps
 //! new knots above the same minimum, and the minimum delta is exactly zero.
-use super::*;
+use super::super::{CoupledResource, Graph, Window};
 use std::collections::VecDeque;
 
 /// Bound preprocessing work independently of graph size and cycle structure.
@@ -45,14 +45,14 @@ impl Continuation {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct PreparedFrozen {
+pub(in super::super) struct PreparedFrozen {
     // Index is the interval-front slot, not the heterogeneous definition slot.
     // Prepared data is immutable and shared across graph/phase-I snapshots.
     fronts: std::sync::Arc<[Vec<Continuation>]>,
 }
 
 impl PreparedFrozen {
-    pub(super) fn new<const D: usize>(
+    pub(in super::super) fn new<const D: usize>(
         graph: &Graph<D>,
         definitions: &[CoupledResource],
         front_indices: &[usize],
@@ -122,7 +122,7 @@ impl PreparedFrozen {
     /// complete domain feasible and the front's minimum unchanged. Terminal
     /// vertices with no outgoing arcs satisfy this vacuously. Cycles and
     /// disconnected successors are included, never assumed unreachable.
-    pub(super) fn contains(
+    pub(in super::super) fn contains(
         &self,
         front_slot: usize,
         vertex: usize,
@@ -143,5 +143,5 @@ impl PreparedFrozen {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/frozen/tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/frozen/tests.rs"]
 mod tests;

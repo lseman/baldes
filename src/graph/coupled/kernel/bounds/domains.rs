@@ -3,32 +3,31 @@
 //! Every intermediate iterate encloses all feasible source/sink route states.
 //! Reaching the work limit weakens pruning; it never proves infeasibility by
 //! exhaustion. No finite-walk or acyclicity assumption is introduced here.
-use super::bounds::Range;
-use super::transitions::NumericOperation;
-use super::*;
+use super::super::{transitions::NumericOperation, Graph, PreparedTransitions, Window};
+use super::Range;
 
 type Domain = Option<Vec<Range>>;
 
 impl RouteDomains {
-    pub(super) fn contains_vertex(&self, vertex: usize) -> bool {
+    pub(in super::super) fn contains_vertex(&self, vertex: usize) -> bool {
         vertex < self.vertices
     }
-    pub(super) fn entry(&self, vertex: usize) -> Option<&[Range]> {
+    pub(in super::super) fn entry(&self, vertex: usize) -> Option<&[Range]> {
         self.forward.get(vertex)?.as_deref()
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct RouteDomains {
-    pub(super) endpoints: Vec<(usize, usize)>,
-    pub(super) source: usize,
-    pub(super) sink: usize,
+pub(in super::super) struct RouteDomains {
+    pub(in super::super) endpoints: Vec<(usize, usize)>,
+    pub(in super::super) source: usize,
+    pub(in super::super) sink: usize,
     vertices: usize,
-    pub(super) possible: Vec<bool>,
-    pub(super) forward: Vec<Domain>,
-    pub(super) backward: Vec<Domain>,
-    pub(super) passes: usize,
-    pub(super) converged: bool,
+    pub(in super::super) possible: Vec<bool>,
+    pub(in super::super) forward: Vec<Domain>,
+    pub(in super::super) backward: Vec<Domain>,
+    pub(in super::super) passes: usize,
+    pub(in super::super) converged: bool,
 }
 fn intersect(values: &mut [Range], bounds: &[Range]) -> Option<()> {
     for (value, bound) in values.iter_mut().zip(bounds) {
@@ -190,7 +189,7 @@ fn preimage(
     Some(())
 }
 impl RouteDomains {
-    pub(super) fn prepare<const D: usize>(
+    pub(in super::super) fn prepare<const D: usize>(
         g: &Graph<D>,
         transitions: &PreparedTransitions,
         baseline: &[Range],
@@ -295,7 +294,7 @@ impl RouteDomains {
         }
         result
     }
-    pub(super) fn matches<const D: usize>(&self, g: &Graph<D>) -> bool {
+    pub(in super::super) fn matches<const D: usize>(&self, g: &Graph<D>) -> bool {
         self.source == g.source
             && self.sink == g.sink
             && self.vertices == g.vertices.len()

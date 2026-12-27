@@ -58,7 +58,7 @@ impl CoupledKernel {
                 && self.cost_scale == 1.
                 && self.pricing_activities.is_empty()
                 && self.slope_paired[0].has_costs(),
-            accounting: Some(accounting::ScalarCosts::default()),
+            accounting: Some(objective::ScalarCosts::default()),
             plugins: self.plugins.iter().map(|p| p.0.root(forward)).collect(),
             fronts: self
                 .front_indices

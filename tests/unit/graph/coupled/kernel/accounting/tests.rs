@@ -1,5 +1,5 @@
-use super::*;
-use crate::graph::coupled::PiecewiseLinearFunction;
+use crate::graph::coupled::{CoupledResource, PiecewiseLinearFunction};
+use crate::{Graph, Window};
 
 #[test]
 fn scalar_bases_survive_resource_cancellation_and_stay_independent() {

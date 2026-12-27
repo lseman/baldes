@@ -1,17 +1,17 @@
 //! Backward substitution of arc-local numeric updates into suffix costs and windows.
-use super::transitions::NumericOperation;
-use super::*;
+use super::super::{finite, AffineBound, Result, StateValues};
+use super::NumericOperation;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct BackwardAffineMap {
+pub(in super::super) struct BackwardAffineMap {
     /// Each dependent slot and its transformed window, in increasing slot order.
     dependencies: Vec<(usize, AffineBound)>,
-    pub(super) offsets: Vec<f64>,
-    pub(super) coefficients: Vec<f64>,
-    pub(super) constant: f64,
+    pub(in super::super) offsets: Vec<f64>,
+    pub(in super::super) coefficients: Vec<f64>,
+    pub(in super::super) constant: f64,
 }
 impl BackwardAffineMap {
-    pub(super) fn prepare(
+    pub(in super::super) fn prepare(
         operations: &[NumericOperation],
         slots: usize,
         scale: f64,
@@ -83,12 +83,16 @@ impl BackwardAffineMap {
         })
     }
 
-    pub(super) fn entry_bounds(&self) -> impl ExactSizeIterator<Item = &AffineBound> {
+    pub(in super::super) fn entry_bounds(&self) -> impl ExactSizeIterator<Item = &AffineBound> {
         self.dependencies.iter().map(|(_, bound)| bound)
     }
 
     /// Add the suffix coefficients after substituting this arc's linear map.
-    pub(super) fn add_suffix_coefficients(&self, target: &mut [f64], suffix: &[f64]) -> Result<()> {
+    pub(in super::super) fn add_suffix_coefficients(
+        &self,
+        target: &mut [f64],
+        suffix: &[f64],
+    ) -> Result<()> {
         // The diagonal is one. Each remaining contribution to column j comes
         // from a later slot, in the same order as a dense column product.
         for (value, &previous) in target.iter_mut().zip(suffix) {
@@ -104,5 +108,5 @@ impl BackwardAffineMap {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/affine_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/affine_tests.rs"]
 mod tests;

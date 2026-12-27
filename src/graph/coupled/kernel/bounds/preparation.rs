@@ -1,5 +1,5 @@
 //! Graph-wide continuation limits and numeric resource domains.
-use super::super::dependency_order::DependencyOrder;
+use super::dependency_order::DependencyOrder;
 use super::*;
 
 /// One finite continuation horizon for numeric bounds and signed dominance.

@@ -20,12 +20,12 @@ impl Drop for Step {
     }
 }
 #[derive(Clone, Default)]
-pub(super) struct Continuation(Option<Arc<Step>>);
+pub(in super::super) struct Continuation(Option<Arc<Step>>);
 impl Continuation {
-    pub(super) fn len(&self) -> usize {
+    pub(in super::super) fn len(&self) -> usize {
         self.0.as_ref().map_or(0, |step| step.length)
     }
-    pub(super) fn prepend(&self, arc: usize) -> Self {
+    pub(in super::super) fn prepend(&self, arc: usize) -> Self {
         let length = self
             .0
             .as_ref()
@@ -44,7 +44,7 @@ impl Continuation {
             fingerprint,
         })))
     }
-    pub(super) fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+    pub(in super::super) fn iter(&self) -> impl Iterator<Item = usize> + '_ {
         let mut next = self.0.as_deref();
         std::iter::from_fn(move || {
             let step = next?;
@@ -55,7 +55,7 @@ impl Continuation {
     /// Preserve operation order and length while allowing the resource owner
     /// to identify equal operators on different physical arcs. Shared tails
     /// need no repeated comparison.
-    pub(super) fn equivalent_by(
+    pub(in super::super) fn equivalent_by(
         &self,
         other: &Self,
         mut same: impl FnMut(usize, usize) -> bool,
@@ -119,5 +119,5 @@ impl std::fmt::Debug for Continuation {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/continuation_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/continuation_tests.rs"]
 mod tests;

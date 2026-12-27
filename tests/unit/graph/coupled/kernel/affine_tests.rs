@@ -1,4 +1,5 @@
 use super::*;
+use crate::Window;
 
 #[test]
 fn nested_and_shared_parents_transform_suffix_coefficients_in_slot_order() {

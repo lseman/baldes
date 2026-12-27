@@ -1,6 +1,6 @@
 //! Sufficient forward dependency orders for every continuation in the domain.
-use super::bounds::Range;
-use super::*;
+use super::super::{CoupledResource, StateValues};
+use super::Range;
 
 const LESS: u8 = 1;
 const GREATER: u8 = 2;
@@ -16,13 +16,13 @@ struct Dependency {
     parent_domain_safe: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct DependencyOrder {
+pub(in super::super) struct DependencyOrder {
     dependencies: Vec<Dependency>,
     numeric_orders: Vec<[bool; 2]>,
     required_equal: Vec<bool>,
 }
 impl DependencyOrder {
-    pub(super) fn prepare(
+    pub(in super::super) fn prepare(
         definitions: &[CoupledResource],
         slots: &[Option<usize>],
         domains: &[Range],
@@ -164,7 +164,7 @@ impl DependencyOrder {
         }
     }
 
-    pub(super) fn preserves(&self, a: &[f64], b: &[f64], domains: &[Range]) -> bool {
+    pub(in super::super) fn preserves(&self, a: &[f64], b: &[f64], domains: &[Range]) -> bool {
         if a.len() != b.len() || a.len() != domains.len() {
             return false;
         }
@@ -233,5 +233,5 @@ impl DependencyOrder {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/dependency_order/tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/dependency_order/tests.rs"]
 mod tests;

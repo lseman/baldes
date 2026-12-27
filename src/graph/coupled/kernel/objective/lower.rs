@@ -1,10 +1,11 @@
 //! Polynomial directed objective relaxation over bounded physical walks.
 //! Correlations between state coordinates are forgotten; no feasible walk is
 //! removed. This is independent of optimized resource-front witnesses.
-use super::*;
-use bounds::Range;
+use super::super::{
+    bounds::Range, certificate, transitions::NumericOperation, CoupledKernel, CoupledResource,
+    Graph, Window,
+};
 use std::time::Instant;
-use transitions::NumericOperation;
 
 #[derive(Clone)]
 struct State {
@@ -340,5 +341,5 @@ impl CoupledKernel {
     }
 }
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/objective_lower_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/objective_lower_tests.rs"]
 mod tests;

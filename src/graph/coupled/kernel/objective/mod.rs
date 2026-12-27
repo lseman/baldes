@@ -1,6 +1,15 @@
 //! Absolute model coefficients, separate from intrinsic resource activities.
 use super::*;
 
+mod accounting;
+mod activities;
+#[cfg(feature = "clp")]
+mod lower;
+mod pricing;
+
+pub(super) use accounting::ScalarCosts;
+pub use activities::CoupledPathCosts;
+
 impl CoupledKernel {
     pub fn objective_coefficient(&self, resource: usize) -> Option<f64> {
         self.paired_associated_cost
@@ -90,7 +99,7 @@ impl<const D: usize> Graph<D> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/activity_objective_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/activity_objective_tests.rs"]
 mod tests;
 
 impl CoupledKernel {

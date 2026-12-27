@@ -3,11 +3,14 @@ use super::*;
 use crate::core::rounding::{add_down, add_up, multiply_down};
 
 mod cost;
+mod dependency_order;
+mod domains;
 mod interval;
 mod pairing;
 mod preparation;
 
 pub(super) use cost::CostEnvelope;
+pub(super) use domains::RouteDomains;
 use interval::dot;
 pub(in crate::graph::coupled) use interval::Range;
 pub(crate) use pairing::CoupledPairSummary;
@@ -564,25 +567,25 @@ impl CoupledKernel {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/bounds/coupled_hull_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/bounds/coupled_hull_tests.rs"]
 mod coupled_hull_tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/bounds/cost_envelope_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/bounds/cost_envelope_tests.rs"]
 mod cost_envelope_tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/bounds/pairing_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/bounds/pairing_tests.rs"]
 mod pairing_tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/bounds/merge_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/bounds/merge_tests.rs"]
 mod merge_tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/bounds/backward_lattice_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/bounds/backward_lattice_tests.rs"]
 mod backward_lattice_tests;
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/bounds/interval_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/bounds/interval_tests.rs"]
 mod interval_tests;

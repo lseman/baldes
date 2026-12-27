@@ -1,12 +1,12 @@
 //! Preserve scalar arc sums independently of resource-function minima.
-use super::*;
+use super::super::{descriptor, finite, invalid, CoupledKernel, CoupledLabelState, Result};
 
 /// Literal physical-prefix sums. Never reconstruct these by subtracting a
 /// resource minimum from a mixed rounded label key: that loses information.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct ScalarCosts {
-    pub(super) reduced: f64,
-    pub(super) original: f64,
+pub(in super::super) struct ScalarCosts {
+    pub(in super::super) reduced: f64,
+    pub(in super::super) original: f64,
 }
 impl CoupledKernel {
     /// Rounded resource objectives are separate components: mixed-key
@@ -81,5 +81,5 @@ impl CoupledLabelState {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/accounting/tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/accounting/tests.rs"]
 mod tests;

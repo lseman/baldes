@@ -1,24 +1,32 @@
 //! Direct resource operations shared by physical-graph labels and path replay.
-use super::*;
-mod accounting;
-mod activities;
+
 pub(super) mod bounds;
-mod bucketing;
 mod budgeted;
 mod certificate;
-mod continuation;
-mod dependency_order;
-mod domains;
 mod dominance;
+mod extension;
 mod front;
-mod frozen;
+mod joining;
+mod machine;
 mod objective;
-mod pricing;
+mod preparation;
 pub(super) mod reversal;
 mod selection;
 mod slope_interval;
 pub(super) mod slope_paired;
+mod storage;
+mod transitions;
+
+use super::*;
+use bounds::{CostEnvelope, PreparedBounds};
+use storage::StateValues;
+use transitions::PreparedTransitions;
+
+pub(crate) use bounds::{CoupledPairSummary, CoupledStateBounds};
+pub use machine::PairedBaseDomains;
+pub use objective::CoupledPathCosts;
 pub use slope_paired::{PreparedMachineArc, PreparedMachineBackwardInputs};
+
 /// Diagnostic machine history bound to the installed machine program that
 /// produced it. This is not a route certificate.
 #[derive(Clone, Debug)]
@@ -67,21 +75,6 @@ pub struct MachineArcFunctionInput<'a> {
     pub dependent_lower: descriptor::MachineRootInput<'a>,
     pub dependent_upper: descriptor::MachineRootInput<'a>,
 }
-mod storage;
-pub use activities::CoupledPathCosts;
-use storage::StateValues;
-mod affine;
-mod transitions;
-
-mod extension;
-mod joining;
-mod machine;
-#[cfg(feature = "clp")]
-mod objective_lower;
-mod preparation;
-use bounds::{CostEnvelope, PreparedBounds};
-pub(crate) use bounds::{CoupledPairSummary, CoupledStateBounds};
-use transitions::PreparedTransitions;
 
 #[derive(Clone, Debug, PartialEq)]
 struct AffineBound {
@@ -94,7 +87,7 @@ struct Suffix {
     bounds: Vec<AffineBound>,
     coefficients: StateValues<f64, 4>,
     constant: f64,
-    program: continuation::Continuation,
+    program: transitions::Continuation,
     state_costs: CostEnvelope,
 }
 /// Owned specialized state. Numeric suffixes retain affine entry conditions;
@@ -123,7 +116,7 @@ pub struct CoupledLabelState {
     numeric_cost: f64,
     resource_objective: f64,
     paired_ordered_key: bool,
-    accounting: Option<accounting::ScalarCosts>,
+    accounting: Option<objective::ScalarCosts>,
 }
 /// Prepared resource definitions over the unchanged physical arc vector.
 #[derive(Clone, Debug, PartialEq)]
@@ -164,13 +157,13 @@ pub struct CoupledKernel {
     slope_dominance: Vec<slope_interval::PreparedSlopeDominance>,
     slope_paired: Vec<slope_paired::PreparedSlopePaired>,
     plugins: Vec<crate::graph::coupled::PluginResource>,
-    front_bucket_policy: bucketing::FrontBucketPolicy,
-    frozen: frozen::PreparedFrozen,
+    front_bucket_policy: slope_paired::FrontBucketPolicy,
+    frozen: front::PreparedFrozen,
     arc_count: usize,
     optimization: PreparedBounds,
     numeric_cost_order: dominance::NumericCostOrder,
     transitions: PreparedTransitions,
-    route_domains: std::sync::Arc<domains::RouteDomains>,
+    route_domains: std::sync::Arc<bounds::RouteDomains>,
 }
 /// Certificate for the explicitly named alternate native machine-front model.
 /// It is not a source-control feasibility witness for a default graph. The
@@ -591,5 +584,3 @@ mod canonical_numeric_join_tests;
 #[cfg(test)]
 #[path = "../../../../tests/unit/graph/coupled/kernel/custom_resource_tests.rs"]
 mod custom_resource_tests;
-
-pub use machine::PairedBaseDomains;

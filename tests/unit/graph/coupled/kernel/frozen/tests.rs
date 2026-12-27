@@ -1,4 +1,5 @@
 use super::*;
+use crate::graph::coupled::PiecewiseLinearFunction;
 
 #[test]
 fn preparation_propagates_through_cycles_and_keeps_disconnected_components_separate() {

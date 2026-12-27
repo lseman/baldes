@@ -2,6 +2,8 @@
 use super::*;
 
 mod dominance;
+mod frozen;
+pub(super) use frozen::PreparedFrozen;
 mod storage;
 use storage::FrontPoints;
 

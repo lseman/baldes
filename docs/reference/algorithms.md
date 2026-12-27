@@ -101,6 +101,26 @@ enumeration share the same coupled-resource cost calculation.
 
 ## Coupled resources
 
+[Label extension](../../src/graph/coupled/kernel/extension.rs) applies the
+[numeric operations](../../src/graph/coupled/kernel/transitions/mod.rs)
+prepared for each arc. Backward labels use
+[affine substitution](../../src/graph/coupled/kernel/transitions/affine.rs)
+when possible. For nonlinear operations they retain a
+[suffix program](../../src/graph/coupled/kernel/transitions/continuation.rs)
+until the [join](../../src/graph/coupled/kernel/joining/mod.rs) supplies an
+entry state.
+
+[Objective accounting](../../src/graph/coupled/kernel/objective/accounting.rs)
+keeps physical arc sums separate from resource minima to preserve rounding.
+[Pricing adjustments](../../src/graph/coupled/kernel/objective/pricing.rs)
+leave the original charges available for
+[path replay](../../src/graph/coupled/kernel/objective/activities.rs).
+
+[Route domains](../../src/graph/coupled/kernel/bounds/domains.rs) narrow the
+possible resource values at each vertex. The
+[dependency order](../../src/graph/coupled/kernel/bounds/dependency_order.rs)
+determines which resource comparisons are safe for forward dominance.
+
 [Interval arithmetic](../../src/graph/coupled/kernel/bounds/interval.rs)
 keeps the order of floating-point operations when evaluating dot products.
 [Resource preparation](../../src/graph/coupled/kernel/bounds/preparation.rs)

@@ -1,5 +1,8 @@
 //! Descriptor-scoped charges, retaining the shared transition program.
-use super::*;
+use super::super::{
+    descriptor, finite, invalid, transitions, CoupledKernel, CoupledLabelState, CoupledResource,
+    CoupledWorkspace, Graph, Result,
+};
 
 /// Numerical resource charges on one replayed physical path.
 ///
@@ -245,5 +248,5 @@ impl<const D: usize> Graph<D> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/activity_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/activity_tests.rs"]
 mod tests;

@@ -12,6 +12,8 @@ containing that network use the same master framework. See the
 | --- | --- |
 | `src/core/` | Errors, options, logging and conservative floating-point arithmetic |
 | `src/graph/` | Graphs, resources, neighborhoods and bucket geometry |
+| `src/graph/coupled/descriptor/` | Prepared functions, front algebra and paired relations |
+| `src/graph/coupled/kernel/` | Coupled label state, resource transitions, bounds, costs and joins |
 | `src/labeling/` | Label storage, resource extension, joining and dominance |
 | `src/pricing/` | Stateful network oracle, cost preparation, restrictions and retained route universes |
 | `src/enumeration/` | Route-domain proofs and bounded path collection |
@@ -46,6 +48,10 @@ private model state. Public callers use the existing exports in
 
 | Change | Start here |
 | --- | --- |
+| Coupled label extension and joins | `graph/coupled/kernel/extension.rs`, `graph/coupled/kernel/joining/` |
+| Numeric arc updates and backward substitution | `graph/coupled/kernel/transitions/` |
+| Resource domains and dependency order | `graph/coupled/kernel/bounds/` |
+| Coupled charges and pricing adjustments | `graph/coupled/kernel/objective/` |
 | New model rows / quantity layout | `master/formulation/mod.rs` |
 | LP/pricing iteration or recovery handoff | `master/cg/driver.rs`, `master/cg/feasibility.rs` |
 | Initial/cut/branch artificial columns | `master/cg/rows.rs` |

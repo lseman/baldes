@@ -1,4 +1,6 @@
 use super::*;
+use crate::graph::coupled::PiecewiseLinearFunction;
+use crate::Window;
 
 #[test]
 fn dependency_closure_preserves_cost_parent_equality_across_inline_and_wide_states() {

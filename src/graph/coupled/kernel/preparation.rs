@@ -41,7 +41,7 @@ impl CoupledKernel {
     pub(super) fn refresh_bounds<const D: usize>(&mut self, graph: &Graph<D>) {
         self.optimization =
             PreparedBounds::new(graph, &self.definitions, &self.slots, &self.initial);
-        self.route_domains = domains::RouteDomains::prepare(
+        self.route_domains = bounds::RouteDomains::prepare(
             graph,
             &self.transitions,
             &self.optimization.numeric,
@@ -117,7 +117,7 @@ impl CoupledKernel {
             &objective_coefficients,
         );
         let route_domains =
-            domains::RouteDomains::prepare(g, &transitions, &optimization.numeric, &initial);
+            bounds::RouteDomains::prepare(g, &transitions, &optimization.numeric, &initial);
         let front_indices: Vec<_> = definitions
             .iter()
             .enumerate()
@@ -158,7 +158,7 @@ impl CoupledKernel {
             .iter()
             .map(|&i| slope_interval::PreparedSlopeDominance::new(&definitions[i]))
             .collect();
-        let frozen = frozen::PreparedFrozen::new(g, definitions, &front_indices);
+        let frozen = front::PreparedFrozen::new(g, definitions, &front_indices);
         let slope_paired = definitions
             .iter()
             .filter_map(|resource| match resource {
@@ -300,11 +300,13 @@ impl CoupledKernel {
             std::num::NonZeroUsize::new(pieces_per_view),
             std::num::NonZeroUsize::new(max_views),
         ) {
-            (Some(pieces_per_view), Some(max_views)) => bucketing::FrontBucketPolicy::PieceGroups {
-                pieces_per_view,
-                max_views,
-            },
-            (None, None) => bucketing::FrontBucketPolicy::Disabled,
+            (Some(pieces_per_view), Some(max_views)) => {
+                slope_paired::FrontBucketPolicy::PieceGroups {
+                    pieces_per_view,
+                    max_views,
+                }
+            }
+            (None, None) => slope_paired::FrontBucketPolicy::Disabled,
             _ => {
                 return Err(invalid(
                     "paired view width and budget must both be positive, or both zero",

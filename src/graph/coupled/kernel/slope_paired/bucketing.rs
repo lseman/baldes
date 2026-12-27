@@ -4,7 +4,7 @@ use std::num::NonZeroUsize;
 /// Disabled by default: subdivision can increase indexing work and allocations
 /// in its consumer. Enable only after measuring the actual bucket workload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum FrontBucketPolicy {
+pub(in super::super) enum FrontBucketPolicy {
     #[default]
     Disabled,
     /// Group adjacent stored pieces without changing any endpoint or waiting

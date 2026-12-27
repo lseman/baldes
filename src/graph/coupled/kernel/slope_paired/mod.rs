@@ -7,7 +7,9 @@ use descriptor::{
 use slope_interval::{outcome, SlopeLabel};
 use std::sync::Arc;
 
+mod bucketing;
 mod inputs;
+pub(super) use bucketing::FrontBucketPolicy;
 
 use inputs::machine_inputs_equal;
 pub use inputs::{PreparedMachineArc, PreparedMachineBackwardInputs};
@@ -835,5 +837,5 @@ impl CoupledLabelState {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/slope_paired/tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/slope_paired/tests.rs"]
 mod tests;

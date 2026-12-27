@@ -1,4 +1,6 @@
 use super::*;
+use crate::graph::coupled::{FrontOperationPolicy, PiecewiseLinearFunction, PreparedSlopeFunction};
+use crate::Window;
 
 fn custom(increments: &[f64], weights: &[f64]) -> CoupledResource {
     CoupledResource::CustomResource {

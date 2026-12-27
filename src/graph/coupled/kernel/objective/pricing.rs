@@ -1,8 +1,13 @@
 //! Pricing-only accumulated activities; original resource programs stay intact.
-use super::*;
+#[cfg(feature = "clp")]
+use super::super::bounds;
+use super::super::{
+    finite, invalid, CoupledKernel, CoupledLabelState, CoupledResource, Graph, PreparedTransitions,
+    Result,
+};
 
 impl CoupledLabelState {
-    pub(super) fn pricing_objective(&self) -> Result<f64> {
+    pub(in super::super) fn pricing_objective(&self) -> Result<f64> {
         self.pricing_activities
             .as_ref()
             .map_or(Ok(self.resource_objective), |states| {
@@ -282,5 +287,5 @@ impl<const D: usize> Graph<D> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/graph/coupled/kernel/activity_pricing_tests.rs"]
+#[path = "../../../../../tests/unit/graph/coupled/kernel/activity_pricing_tests.rs"]
 mod tests;

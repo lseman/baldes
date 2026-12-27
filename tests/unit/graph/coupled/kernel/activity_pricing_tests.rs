@@ -1,4 +1,5 @@
 use super::*;
+use crate::graph::coupled::CoupledWorkspace;
 
 fn model() -> Graph<2> {
     let mut g = Graph::new(4, 1).unwrap();
@@ -337,6 +338,8 @@ fn retained_reference_activity_duals_price_all_columns_at_the_independent_lp_poi
 #[cfg(feature = "clp")]
 #[test]
 fn original_and_pricing_bounds_remain_distinct_with_other_cost_fronts() {
+    use crate::{graph::coupled::PiecewiseLinearFunction, Window};
+
     let mut graph = model();
     let mut definitions = graph.coupled_kernel().unwrap().definitions().to_vec();
     definitions.push(CoupledResource::IntervalCost {
