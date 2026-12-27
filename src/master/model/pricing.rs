@@ -1,6 +1,12 @@
 //! Per-network pricing preparation, route collection and bound admission.
 use super::*;
 
+mod admission;
+mod duals;
+
+#[cfg(test)]
+use admission::*;
+
 impl<const D: usize> State<D> {
     pub(super) fn price(&mut self, phase: usize, duals: &[f64]) -> Result<cg::Answer> {
         for &(network, resource, bounds) in &self.preprocessing.paired_owner_bounds {
@@ -183,129 +189,13 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
                 envelopes: Envelopes::default(),
             });
         }
-        oracle.costs.clear();
-        oracle.costs.extend(
-            oracle
-                .network
-                .graph
-                .arcs
-                .iter()
-                .zip(oracle.network.arc_entries.iter())
-                .map(|(arc, coefficients)| {
-                    coefficients.iter().fold(arc.cost, |cost, &(row, value)| {
-                        cost - duals[self.state.shared_offset + row] * value
-                    })
-                }),
-        );
-        if !oracle.activity_rows.is_empty() {
-            super::activity_rows::price(oracle, duals, self.state.shared_offset)?;
-        }
-        for &(cut, row) in &oracle.nonlinear_rows {
-            oracle.solver.cuts.cuts[cut].dual = duals[self.state.shared_offset + row];
-        }
-        if !oracle.nonlinear_rows.is_empty() {
-            // Modern rank-one retrieval filters and orders raw prices before
-            // rounding. Keep k-path rows in registry order, as the routing
-            // adapter does. Exact pricing uses separate raw cut inputs.
-            let registry = &mut oracle.solver.cuts;
-            let mut order = std::mem::take(&mut registry.pricing_order);
-            order.clear();
-            order.extend((0..registry.cuts.len()).filter(|&index| {
-                !registry.retired.contains(&index)
-                    && !registry.cuts[index].visit_once
-                    && registry.cuts[index].dual.abs() > 1e-6
-            }));
-            crate::cuts::shared::stdsort::stable_sort_with_buffer(
-                &mut order,
-                &mut self.state.pricing_order_scratch,
-                |&a, &b| {
-                    let (va, vb) = (-registry.cuts[a].dual, -registry.cuts[b].dual);
-                    va > vb + 1e-6 || (!(vb - 1e-6 > va) && a < b)
-                },
-            );
-            registry.pricing_order = order;
-            registry.round_duals = true;
-        }
-        for &(cut, row) in &oracle.knapsack_rows {
-            oracle.solver.cuts.knapsack_cuts[cut].dual = duals[self.state.shared_offset + row];
-        }
-        if oracle.presence_rows.iter().any(|&(input, row)| {
-            oracle.solver.presence_rows()[input].dual != duals[self.state.shared_offset + row]
-        }) {
-            let mut prices: Vec<_> = oracle
-                .solver
-                .presence_rows()
-                .iter()
-                .map(|r| r.dual)
-                .collect();
-            for &(input, row) in &oracle.presence_rows {
-                prices[input] = duals[self.state.shared_offset + row];
-            }
-            oracle.solver.set_presence_duals(&prices)?;
-        }
-        let cached = self
-            .state
-            .original_variable_costs
-            .iter()
-            .find(|model| model.network == oracle.network.id)
-            .and_then(|model| {
-                model.cached(
-                    &oracle.network,
-                    &oracle.index,
-                    duals,
-                    self.state.shared_offset,
-                )
-            });
-        if let Some(cached) = cached {
-            oracle.solver.cache_physical_costs(&oracle.costs, &cached)?;
-        } else {
-            oracle.solver.cache_variable_costs(&oracle.costs)?;
-        }
-        let offset = oracle
-            .route_entries
-            .iter()
-            .map(|&(row, value)| -duals[row] * value)
-            .sum::<f64>()
-            - oracle
-                .network
-                .route_entries
-                .iter()
-                .map(|&(row, value)| duals[self.state.shared_offset + row] * value)
-                .sum::<f64>();
-
-        let original_box = self.state.grouped_variable_boxes.get(&oracle.network.id);
+        let offset = self.state.apply_pricing_duals(index, duals)?;
         let envelopes = if admission {
-            let arc_box = self.state.variable_boxes.get(&oracle.network.id);
-            let finite = if let Some(groups) = original_box {
-                grouped_variable_box(
-                    oracle,
-                    offset,
-                    groups,
-                    arc_box.map(Vec::as_slice),
-                    duals,
-                    self.state.shared_offset,
-                )
-            } else {
-                arc_box.map_or_else(
-                    || required_nonnegative_box(oracle, offset),
-                    |bounds| finite_variable_box(oracle, offset, bounds),
-                )
-            };
-            Envelopes {
-                nonnegative: nonnegative_box(oracle, offset),
-                finite,
-                near_zero: near_zero_box(oracle, offset, self.tolerance).map(
-                    |(minimum, correction)| BoxAdmission {
-                        minimum,
-                        correction,
-                        zero_quantity: minimum >= 0.,
-                    },
-                ),
-                original: original_box.is_some(),
-            }
+            admission::envelopes(self.state, index, offset, duals, self.tolerance)
         } else {
             Envelopes::default()
         };
+        let oracle = &mut self.state.oracles[index];
         // Pricing omits the route-constant dual contribution from arc costs.
         // Its zero threshold therefore has the opposite sign to that offset.
         oracle.solver.controls.zero_threshold = -offset;
@@ -349,9 +239,9 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
         } else {
             return None;
         };
+        self.state.oracles[index].calls += 1;
         Some((|| {
-            let oracle = &mut self.state.oracles[index];
-            oracle.calls += 1;
+            let oracle = &self.state.oracles[index];
             let mut columns = vec![];
             for &tag in universe {
                 let route = &self.state.routes[tag];
@@ -373,11 +263,8 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
                     .copied()
                     .unwrap_or(oracle.multiplicity_upper())
                     .min(oracle.multiplicity_upper());
-                let mut coefficients = entries(oracle, &route.route, self.state.shared_offset)?;
-                coefficients.retain(|(row, _)| !self.state.retired_rows.contains(row));
-                let reduced = coefficients
-                    .iter()
-                    .fold(route.route.original_cost, |v, &(r, a)| v - duals[r] * a);
+                let coefficients = retirement::active_entries(self.state, oracle, &route.route)?;
+                let reduced = reduced_cost(route.route.original_cost, &coefficients, duals);
                 columns.push((
                     cg::Column {
                         cost: route.route.original_cost,
@@ -405,19 +292,14 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
         offset: f64,
         duals: &[f64],
     ) -> Result<crate::master::pricing::Collected> {
-        let oracle = &mut self.state.oracles[index];
+        let oracle = &self.state.oracles[index];
         let mut columns = Vec::with_capacity(routes.len());
         let mut new_improving_columns = 0;
         let mut best: Option<(f64, Vec<(usize, f64)>, Route)> = None;
         for mut route in routes {
-            let mut coefficients = entries(oracle, &route, self.state.shared_offset)?;
-            coefficients.retain(|(row, _)| !self.state.retired_rows.contains(row));
+            let coefficients = retirement::active_entries(self.state, oracle, &route)?;
             let cost = original_costs::route_cost(oracle, &route)?;
-            let reduced_cost = coefficients
-                .iter()
-                .fold(cost, |value, &(row, coefficient)| {
-                    value - duals[row] * coefficient
-                });
+            let reduced_cost = reduced_cost(cost, &coefficients, duals);
             if !cost.is_finite() || !reduced_cost.is_finite() {
                 return Err(invalid("network route cost overflow"));
             }
@@ -473,167 +355,6 @@ impl<const D: usize> crate::master::pricing::Networks<D> for NetworkPricingAdapt
 #[path = "../../../tests/unit/master/model/native_contribution_tests.rs"]
 mod native_contribution_tests;
 
-/// Nonnegative orthant case of the native variable-bound pricing test.
-/// No unit arc cap is assumed: non-elementary walks can repeat an arc.
-fn additive<const D: usize>(oracle: &Oracle<D>) -> crate::master::pricing::Additive<'_, D> {
-    crate::master::pricing::Additive {
-        graph: &oracle.network.graph,
-        costs: &oracle.costs,
-        lower: oracle.network.multiplicity.lower,
-        upper: oracle.multiplicity_upper(),
-        supported: oracle.nonlinear_rows.is_empty()
-            && oracle.knapsack_rows.is_empty()
-            && oracle.presence_rows.is_empty()
-            && oracle.resource_groups.is_empty()
-            && oracle.ryan_foster_rows.is_empty()
-            && oracle.arc_set_branch_rows.is_empty()
-            && oracle.activity_rows.is_empty(),
-    }
-}
-fn nonnegative_box<const D: usize>(oracle: &Oracle<D>, offset: f64) -> bool {
-    additive(oracle).nonnegative(offset)
-}
-type BoxAdmission = crate::master::pricing::Estimate;
-
-fn finite_variable_box<const D: usize>(
-    oracle: &Oracle<D>,
-    offset: f64,
-    bounds: &[crate::master::preprocessing::Bounds],
-) -> Option<BoxAdmission> {
-    if !offset.is_finite()
-        || bounds.len() != oracle.costs.len()
-        || oracle.costs.iter().any(|cost| !cost.is_finite())
-        || !oracle.nonlinear_rows.is_empty()
-        || !oracle.knapsack_rows.is_empty()
-        || !oracle.presence_rows.is_empty()
-        || !oracle.resource_groups.is_empty()
-        || !oracle.ryan_foster_rows.is_empty()
-        || !oracle.arc_set_branch_rows.is_empty()
-        || !oracle.activity_rows.is_empty()
-        || oracle.network.graph.has_coupled_resources()
-    {
-        return None;
-    }
-    let mut negative = crate::master::numerics::ExactSum::default();
-    for (arc, (&cost, bounds)) in oracle.costs.iter().zip(bounds).enumerate() {
-        if cost == 0. || oracle.solver.forbidden_arcs.get(arc) == Some(&true) {
-            continue;
-        }
-        let selected = if cost < 0. {
-            bounds.upper
-        } else {
-            bounds.lower
-        };
-        if !selected.is_finite() {
-            return None;
-        }
-        negative.product_upper(-cost, selected)?;
-    }
-    negative.add(-offset)?;
-    // Preserve negative remainders even when naive cancellation rounds them away.
-    let lower = -negative.upper()?;
-    box_correction(oracle, lower)
-}
-
-fn grouped_variable_box<const D: usize>(
-    oracle: &Oracle<D>,
-    offset: f64,
-    groups: &grouped_boxes::PreparedBox,
-    arc_bounds: Option<&[crate::master::preprocessing::Bounds]>,
-    duals: &[f64],
-    shared_offset: usize,
-) -> Option<BoxAdmission> {
-    if oracle.network.graph.has_coupled_resources() {
-        return grouped_boxes::coupled_admission(oracle, groups, duals, shared_offset);
-    }
-    if !offset.is_finite()
-        || oracle.costs.len() != groups.caps.len()
-        || groups
-            .variables
-            .iter()
-            .any(|v| v.accumulated_resource.is_some())
-        || oracle.costs.iter().any(|c| !c.is_finite())
-        || !oracle.nonlinear_rows.is_empty()
-        || !oracle.knapsack_rows.is_empty()
-        || !oracle.presence_rows.is_empty()
-        || !oracle.resource_groups.is_empty()
-        || !oracle.ryan_foster_rows.is_empty()
-        || !oracle.arc_set_branch_rows.is_empty()
-        || !oracle.activity_rows.is_empty()
-        || oracle.network.graph.has_coupled_resources()
-    {
-        return None;
-    }
-    let mut residual: Vec<_> = oracle
-        .costs
-        .iter()
-        .map(|&cost| {
-            let mut value = crate::master::numerics::ExactSum::default();
-            value.add(-cost)?;
-            Some(value)
-        })
-        .collect::<Option<_>>()?;
-    let mut negative = crate::master::numerics::ExactSum::default();
-    for variable in &groups.variables {
-        let mut reduced = variable.cost;
-        for &(row, a) in &variable.entries {
-            reduced -= *duals.get(shared_offset.checked_add(row)?)? * a;
-        }
-        if !reduced.is_finite() {
-            return None;
-        }
-        if reduced != 0. {
-            let endpoint = if reduced < 0. {
-                variable.bounds.upper
-            } else {
-                variable.bounds.lower
-            };
-            if !endpoint.is_finite() {
-                return None;
-            }
-            negative.product_upper(-reduced, endpoint)?;
-        }
-        for &(arc, a) in &variable.arcs {
-            residual[arc].product_upper(reduced, a)?;
-        }
-    }
-    for (arc, value) in residual.iter().enumerate() {
-        if oracle.solver.forbidden_arcs.get(arc) == Some(&true) {
-            continue;
-        }
-        let cost = -value.upper()?;
-        if cost == 0. {
-            continue;
-        }
-        let lower = arc_bounds.map_or(0., |b| b[arc].lower.max(0.));
-        let upper = arc_bounds.map_or(groups.caps[arc], |b| b[arc].upper.min(groups.caps[arc]));
-        let endpoint = if cost < 0. { upper } else { lower };
-        if !endpoint.is_finite() {
-            return None;
-        }
-        negative.product_upper(-cost, endpoint)?;
-    }
-    negative.add(-offset)?;
-    box_correction(oracle, -negative.upper()?)
-}
-
-/// Native's implicit [0,infinity] variable box gives a lower estimate,
-/// including the route offset and required quantity. A first feasible route cannot be replaced
-/// by zero selection; every such estimate goes through the master-gap gate.
-fn required_nonnegative_box<const D: usize>(
-    oracle: &Oracle<D>,
-    offset: f64,
-) -> Option<BoxAdmission> {
-    additive(oracle).required(offset)
-}
-fn box_correction<const D: usize>(oracle: &Oracle<D>, lower: f64) -> Option<BoxAdmission> {
-    BoxAdmission::contribution(
-        lower,
-        oracle.network.multiplicity.lower,
-        oracle.multiplicity_upper(),
-    )
-}
-
 #[cfg(test)]
 #[path = "../../../tests/unit/master/model/box_pricing_tests.rs"]
 mod box_pricing_tests;
@@ -641,18 +362,6 @@ mod box_pricing_tests;
 #[cfg(test)]
 #[path = "../../../tests/unit/master/model/early_witness_tests.rs"]
 mod early_witness_tests;
-
-/// Native cost sign precision is 1e-6. Unlike snapping those costs to zero,
-/// retain a lower estimate covering every walk in the actual pricing domain.
-fn near_zero_box<const D: usize>(
-    oracle: &Oracle<D>,
-    offset: f64,
-    tolerance: f64,
-) -> Option<(f64, f64)> {
-    additive(oracle)
-        .near_zero(offset, tolerance)
-        .map(|bound| (bound.minimum, bound.correction))
-}
 
 #[cfg(test)]
 #[path = "../../../tests/unit/master/model/grouped_box_tests.rs"]
@@ -687,4 +396,12 @@ pub(super) fn cache_duals<const D: usize>(
         .solver
         .cache_physical_costs(&oracle.costs, &oracle.costs)?;
     Ok(request.offset)
+}
+
+fn reduced_cost(cost: f64, coefficients: &[(usize, f64)], duals: &[f64]) -> f64 {
+    coefficients
+        .iter()
+        .fold(cost, |value, &(row, coefficient)| {
+            value - duals[row] * coefficient
+        })
 }

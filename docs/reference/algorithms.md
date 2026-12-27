@@ -53,6 +53,13 @@ the next candidate, even within a [SIMD batch](simd.md).
 
 ## Master solving and enumeration
 
+[Model compilation](../../src/master/model/format/compilation.rs) builds the
+pricing graphs from network inputs. [Route fixing](../../src/master/model/lifecycle/routes.rs)
+updates row bounds, objective offsets and multiplicities for both fresh models
+and resumed nodes. During pricing, [dual updates](../../src/master/model/pricing/duals.rs)
+adjust arc costs before the solver evaluates
+[lower bounds](../../src/master/model/pricing/admission.rs).
+
 [Master solving](../../src/master/model/solve.rs) prepares the loaded columns
 and publishes bound changes both at node entry and after transferring an
 enumerated universe. The [column generation loop](../../src/master/cg/driver.rs)

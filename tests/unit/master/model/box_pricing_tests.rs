@@ -212,6 +212,23 @@ fn near_zero_point(upper: Option<f64>) -> (NodeSnapshot<2>, Vec<f64>) {
 }
 
 #[test]
+fn near_zero_envelope_distinguishes_zero_selection_from_a_negative_correction() {
+    let mut output = positive_network(0., false);
+    let state = &mut output.snapshot.state;
+    state.oracles[0].costs = vec![-f64::EPSILON, 0.];
+    let improving = admission::envelopes(state, 0, 0., &[], 1e-6)
+        .near_zero
+        .unwrap();
+    assert!(improving.minimum < 0.);
+    assert_eq!(improving.correction, 2. * improving.minimum);
+    assert!(!improving.zero_quantity);
+    let covered = admission::envelopes(state, 0, 1., &[], 1e-6)
+        .near_zero
+        .unwrap();
+    assert_eq!(covered, BoxAdmission::zero());
+}
+
+#[test]
 fn near_zero_admission_retains_negative_correction_without_a_fabricated_gradient() {
     for exact in [false, true] {
         let (mut node, duals) = near_zero_point(Some(0.));
