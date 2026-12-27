@@ -50,6 +50,14 @@ containing that network use the same master framework. See the
 <td>Graphs, resources, neighborhoods and bucket geometry</td>
 </tr>
 <tr>
+<td><code>src/graph/coupled/descriptor/</code></td>
+<td>Prepared functions, front algebra and paired relations</td>
+</tr>
+<tr>
+<td><code>src/graph/coupled/kernel/</code></td>
+<td>Coupled label state, resource transitions, bounds, costs and joins</td>
+</tr>
+<tr>
 <td><code>src/labeling/</code></td>
 <td>Label storage, resource extension, joining and dominance</td>
 </tr>
@@ -70,11 +78,19 @@ containing that network use the same master framework. See the
 <td>Canonical shared rows/networks, registrations, original variables and snapshots</td>
 </tr>
 <tr>
+<td><code>src/master/model/rows/</code></td>
+<td>Activity, presence, resource and nonlinear row coefficients and propagation</td>
+</tr>
+<tr>
+<td><code>src/master/model/variables/</code></td>
+<td>Original and master variables, costs, projections, bounds and snapshot restrictions</td>
+</tr>
+<tr>
 <td><code>src/master/model/controller.rs</code></td>
 <td>Column-generation callbacks, separation handoffs and pricing checkpoints</td>
 </tr>
 <tr>
-<td><code>src/master/model/pricing.rs</code></td>
+<td><code>src/master/model/pricing/mod.rs</code></td>
 <td>Network pricing preparation, route collection and bound admission</td>
 </tr>
 <tr>
@@ -91,11 +107,11 @@ containing that network use the same master framework. See the
 </tr>
 <tr>
 <td><code>src/master/preprocessing/</code></td>
-<td>Propagation, conservation rows and model preprocessing adapters</td>
+<td>Shared propagation and conservation rows</td>
 </tr>
 <tr>
 <td><code>src/master/tree/</code></td>
-<td>Shared lifecycle, frontier, policies, history, strong branching and adapters</td>
+<td>Shared lifecycle, frontier, policies, history and strong branching</td>
 </tr>
 <tr>
 <td><code>src/master/stabilization/</code></td>
@@ -128,14 +144,12 @@ containing that network use the same master framework. See the
 </tbody>
 </table></div>
 <p><code>master::model::Problem</code> owns shared rows and a network collection.
-Customer/fleet inputs compile into that model through <code>inputs/root.rs</code> and
-<code>bin/baldes/cli/routing.rs</code>; they use the same network solve path. The physical source
-owners for tree and preprocessing algorithms are <code>master/tree</code> and
-<code>master/preprocessing</code>; their model-specific files live under those owners.</p>
-<p>Private adapters can be attached to their data-owning Rust module through
-<code>#[path]</code>. That preserves field privacy while keeping a single physical source
-for the implementation. Public callers use the parent's exported interface,
-not private attachment names such as <code>tree_adapter</code> or <code>flow_adapter</code>.</p>
+Customer and fleet inputs compile into that model through <code>inputs/root.rs</code> and
+<code>bin/baldes/cli/routing.rs</code>. Shared algorithms live in <code>master/tree/</code> and
+<code>master/preprocessing/</code>. Their model-specific adapters live under
+<code>master/model/</code> so the files follow the Rust module hierarchy and can access
+private model state. Public callers use the existing exports in
+<code>master::model</code> and <code>master::tree</code>.</p>
 <h2 id="finding-the-right-file">Finding the right file</h2>
 <div class="table-scroll" role="region" aria-label="Data table" tabindex="0"><table>
 <thead>
@@ -145,6 +159,22 @@ not private attachment names such as <code>tree_adapter</code> or <code>flow_ada
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>Coupled label extension and joins</td>
+<td><code>graph/coupled/kernel/extension.rs</code>, <code>graph/coupled/kernel/joining/</code></td>
+</tr>
+<tr>
+<td>Numeric arc updates and backward substitution</td>
+<td><code>graph/coupled/kernel/transitions/</code></td>
+</tr>
+<tr>
+<td>Resource domains and dependency order</td>
+<td><code>graph/coupled/kernel/bounds/</code></td>
+</tr>
+<tr>
+<td>Coupled charges and pricing adjustments</td>
+<td><code>graph/coupled/kernel/objective/</code></td>
+</tr>
 <tr>
 <td>New model rows / quantity layout</td>
 <td><code>master/formulation/mod.rs</code></td>
@@ -166,8 +196,32 @@ not private attachment names such as <code>tree_adapter</code> or <code>flow_ada
 <td><code>master/model/controller.rs</code></td>
 </tr>
 <tr>
+<td>Shared row coefficients and replay</td>
+<td><code>master/model/rows/</code></td>
+</tr>
+<tr>
+<td>Original variable registration and reporting</td>
+<td><code>master/model/variables/original/</code></td>
+</tr>
+<tr>
+<td>Independent master variables</td>
+<td><code>master/model/variables/master/</code></td>
+</tr>
+<tr>
+<td>Arc and grouped variable bounds</td>
+<td><code>master/model/variables/arc_boxes.rs</code>, <code>master/model/variables/grouped_boxes/</code></td>
+</tr>
+<tr>
 <td>Network costs / generated-column collection</td>
-<td><code>master/model/pricing.rs</code></td>
+<td><code>master/model/pricing/mod.rs</code></td>
+</tr>
+<tr>
+<td>Route search and validation</td>
+<td><code>pricing/routes/</code></td>
+</tr>
+<tr>
+<td>Retained routes, feasibility and fixing</td>
+<td><code>pricing/universe/</code></td>
 </tr>
 <tr>
 <td>Raw objective pricing / cost cache</td>
@@ -186,8 +240,16 @@ not private attachment names such as <code>tree_adapter</code> or <code>flow_ada
 <td><code>master/tree/frontier.rs</code></td>
 </tr>
 <tr>
-<td>Model/imported tree interpretation</td>
-<td><code>master/tree/adapters/</code></td>
+<td>Network preprocessing and flow relaxation</td>
+<td><code>master/model/preprocessing_adapter.rs</code>, <code>master/model/flow_adapter/</code></td>
+</tr>
+<tr>
+<td>Network tree and strong branching</td>
+<td><code>master/model/tree_adapter/</code>, <code>master/model/model_strong/</code></td>
+</tr>
+<tr>
+<td>Imported tree search</td>
+<td><code>master/model/imported/multiple/tree/</code></td>
 </tr>
 <tr>
 <td>CLI parsing and result output</td>
@@ -214,8 +276,8 @@ or moving long argument lists behind pass-through helpers.</p>
 <li><code>internal/</code> and <code>working/</code>: ignored local investigations and experiments.</li>
 </ul>
 <p>Test bodies and fixtures stay outside <code>src/</code>. Most unit paths mirror their
-implementation owner; the <code>#[path]</code> declaration is authoritative where a private
-adapter belongs to another logical Rust module.</p>
+implementation owner. Follow the test module’s <code>#[path]</code> declaration to locate
+existing suites grouped by algorithm.</p>
 <p>The current separation gives one owner to master construction, network pricing
 coordination, preprocessing and tree orchestration. Model-specific data and
 proof hooks remain explicit adapters. A future refactor of the CG loop should

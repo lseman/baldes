@@ -73,31 +73,31 @@ call from graph validation through search and route collection. The files in
 </tr>
 <tr>
 <td>Schedule directions and replay terminal candidates in order</td>
-<td><code>directions.rs</code></td>
+<td><code>sweep/directions.rs</code></td>
 </tr>
 <tr>
 <td>Traverse buckets and filter labels</td>
-<td><code>sweep.rs</code></td>
+<td><code>sweep/mod.rs</code></td>
 </tr>
 <tr>
 <td>Extend a label along an arc</td>
-<td><code>extension.rs</code></td>
+<td><code>sweep/extension.rs</code></td>
 </tr>
 <tr>
 <td>Find candidate pairs and update the route cutoff</td>
-<td><code>concatenation.rs</code></td>
+<td><code>joining/concatenation.rs</code></td>
 </tr>
 <tr>
 <td>Check one pair or terminal and compute its reduced cost</td>
-<td><code>join.rs</code></td>
+<td><code>joining/mod.rs</code></td>
 </tr>
 <tr>
 <td>Trace routes and apply output filtering</td>
-<td><code>reconstruction.rs</code></td>
+<td><code>joining/reconstruction.rs</code></td>
 </tr>
 <tr>
 <td>Rebuild or resume full label tables for fixing</td>
-<td><code>full_labels.rs</code></td>
+<td><code>completion/full_labels.rs</code></td>
 </tr>
 </tbody>
 </table></div>
@@ -105,7 +105,19 @@ call from graph validation through search and route collection. The files in
 applies a pending midpoint move. A full-label pass for fixing leaves that move
 pending. During concatenation, an accepted route can tighten the cutoff for
 the next candidate, even within a <a href="simd.html">SIMD batch</a>.</p>
+<h2 id="pricing">Pricing</h2>
+<p>The <a href="https://github.com/lseman/baldes/tree/main/src/master/pricing">master coordinator</a> selects which networks
+to visit and combines their feedback. For each visit, the
+<a href="https://github.com/lseman/baldes/tree/main/src/master/model/pricing">model adapter</a> translates master duals into
+network costs. The <a href="https://github.com/lseman/baldes/tree/main/src/pricing">network solver</a> searches for routes
+and maintains the elementary route universe. The adapter collects the returned
+routes as columns and checks whether the bound can be used.</p>
 <h2 id="master-solving-and-enumeration">Master solving and enumeration</h2>
+<p>The <a href="https://github.com/lseman/baldes/blob/main/src/master/model/mod.rs">model module</a> exports the row and variable
+types used by callers. <a href="https://github.com/lseman/baldes/tree/main/src/master/model/rows">Row implementations</a>
+calculate route coefficients and propagate restrictions. The
+<a href="https://github.com/lseman/baldes/tree/main/src/master/model/variables">variable modules</a> handle registration,
+costs, aggregate projections and bounds.</p>
 <p><a href="https://github.com/lseman/baldes/blob/main/src/master/model/format/compilation.rs">Model compilation</a> builds the
 pricing graphs from network inputs. <a href="https://github.com/lseman/baldes/blob/main/src/master/model/lifecycle/routes.rs">Route fixing</a>
 updates row bounds, objective offsets and multiplicities for both fresh models
@@ -144,6 +156,23 @@ traversal order, pruning and deadlines. <a href="https://github.com/lseman/balde
 compute costs and recover the physical arc sequence. Forward and directional
 enumeration share the same coupled-resource cost calculation.</p>
 <h2 id="coupled-resources">Coupled resources</h2>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/extension.rs">Label extension</a> applies the
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/transitions/mod.rs">numeric operations</a>
+prepared for each arc. Backward labels use
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/transitions/affine.rs">affine substitution</a>
+when possible. For nonlinear operations they retain a
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/transitions/continuation.rs">suffix program</a>
+until the <a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/joining/mod.rs">join</a> supplies an
+entry state.</p>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/objective/accounting.rs">Objective accounting</a>
+keeps physical arc sums separate from resource minima to preserve rounding.
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/objective/pricing.rs">Pricing adjustments</a>
+leave the original charges available for
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/objective/activities.rs">path replay</a>.</p>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/domains.rs">Route domains</a> narrow the
+possible resource values at each vertex. The
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/dependency_order.rs">dependency order</a>
+determines which resource comparisons are safe for forward dominance.</p>
 <p><a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/interval.rs">Interval arithmetic</a>
 keeps the order of floating-point operations when evaluating dot products.
 <a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/preparation.rs">Resource preparation</a>
@@ -166,13 +195,13 @@ suffix states once per backward scan. If an extension fails, matching can
 still use completed suffixes. A bound over all splits requires the scan to
 finish successfully.</p>
 <h2 id="tree-search-and-strong-branching">Tree search and strong branching</h2>
-<p><a href="https://github.com/lseman/baldes/blob/main/src/master/tree/adapters/model/setup.rs">Tree setup</a> validates fresh
+<p><a href="https://github.com/lseman/baldes/blob/main/src/master/model/tree_adapter/setup.rs">Tree setup</a> validates fresh
 problems and resumed snapshots with the same branch-family checks. Resumed
 nodes supply their own shared rows, forbidden arcs and incidence configuration.
-<a href="https://github.com/lseman/baldes/blob/main/src/master/tree/adapters/model/settings.rs">Tree settings</a> define
+<a href="https://github.com/lseman/baldes/blob/main/src/master/model/tree_adapter/settings.rs">Tree settings</a> define
 defaults, child directions and gap tolerances.</p>
-<p><a href="https://github.com/lseman/baldes/blob/main/src/master/tree/strong/model.rs">Strong branching</a> runs the trial
-phases. The <a href="https://github.com/lseman/baldes/tree/main/src/master/tree/strong/model">supporting modules</a> separate
+<p><a href="https://github.com/lseman/baldes/blob/main/src/master/model/model_strong/mod.rs">Strong branching</a> runs the trial
+phases. The <a href="https://github.com/lseman/baldes/tree/main/src/master/model/model_strong">supporting modules</a> separate
 the decisions made before, during and after those trials.</p>
 <div class="table-scroll" role="region" aria-label="Data table" tabindex="0"><table>
 <thead>
@@ -222,6 +251,6 @@ through pricing, enumeration, and inherited master rows.</p>
 <nav class="page-turn" aria-label="Adjacent guides"><a href="../solver/deluxing.html"><small>Previous guide</small>DeLuxing column fixing <span aria-hidden="true">↗</span></a><a href="options.html"><small>Next guide</small>BALDES pricing options <span aria-hidden="true">↗</span></a></nav>
 <footer class="doc-footer">BALDES · Rust tools for vehicle routing · <a href="https://github.com/lseman/baldes/blob/main/LICENSE">MIT license</a></footer>
 </main>
-<aside class="doc-toc"><nav aria-label="On this page"><p class="eyebrow">ON THIS PAGE</p><a class="toc-level-2" href="#solver-components">Solver components</a><a class="toc-level-2" href="#labeling-engine">Labeling engine</a><a class="toc-level-2" href="#master-solving-and-enumeration">Master solving and enumeration</a><a class="toc-level-2" href="#coupled-resources">Coupled resources</a><a class="toc-level-2" href="#tree-search-and-strong-branching">Tree search and strong branching</a><a class="toc-level-2" href="#additional-cut-configuration">Additional cut configuration</a><a class="toc-level-2" href="#references">References</a></nav></aside>
+<aside class="doc-toc"><nav aria-label="On this page"><p class="eyebrow">ON THIS PAGE</p><a class="toc-level-2" href="#solver-components">Solver components</a><a class="toc-level-2" href="#labeling-engine">Labeling engine</a><a class="toc-level-2" href="#pricing">Pricing</a><a class="toc-level-2" href="#master-solving-and-enumeration">Master solving and enumeration</a><a class="toc-level-2" href="#coupled-resources">Coupled resources</a><a class="toc-level-2" href="#tree-search-and-strong-branching">Tree search and strong branching</a><a class="toc-level-2" href="#additional-cut-configuration">Additional cut configuration</a><a class="toc-level-2" href="#references">References</a></nav></aside>
 </div>
 </body></html>
