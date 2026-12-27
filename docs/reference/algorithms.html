@@ -51,10 +51,161 @@ enumeration, and inherited master rows.</li>
 <li>Solomon VRPTW and CVRPLIB CVRP input, HGS heuristic, initial-column seeding, and root solving.</li>
 <li>Dynamic NG strengthening from master cycles at configurable separator priority.</li>
 </ul>
-<p>The core solver uses only the Rust standard library. The <code>clp</code> feature links
+<p>The labeling engine uses Rayon for parallel sweeps. The <code>clp</code> feature links
 COIN-OR Clp through its C interface for the restricted master. The optional
 <code>highs</code> feature adds a HiGHS LP backend and integer solving. The <code>gurobi</code> feature
 adds a dynamically linked Gurobi LP backend; see <a href="../guides/build.html">backend setup</a>.</p>
+<h2 id="labeling-engine">Labeling engine</h2>
+<p>Start with <a href="https://github.com/lseman/baldes/blob/main/src/labeling/engine/solve.rs">solve.rs</a> to follow a pricing
+call from graph validation through search and route collection. The files in
+<a href="https://github.com/lseman/baldes/tree/main/src/labeling/engine"><code>src/labeling/engine/</code></a> divide the work as follows.</p>
+<div class="table-scroll" role="region" aria-label="Data table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Where to look</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reset label storage, counters and resource modes</td>
+<td><code>preparation.rs</code></td>
+</tr>
+<tr>
+<td>Schedule directions and replay terminal candidates in order</td>
+<td><code>directions.rs</code></td>
+</tr>
+<tr>
+<td>Traverse buckets and filter labels</td>
+<td><code>sweep.rs</code></td>
+</tr>
+<tr>
+<td>Extend a label along an arc</td>
+<td><code>extension.rs</code></td>
+</tr>
+<tr>
+<td>Find candidate pairs and update the route cutoff</td>
+<td><code>concatenation.rs</code></td>
+</tr>
+<tr>
+<td>Check one pair or terminal and compute its reduced cost</td>
+<td><code>join.rs</code></td>
+</tr>
+<tr>
+<td>Trace routes and apply output filtering</td>
+<td><code>reconstruction.rs</code></td>
+</tr>
+<tr>
+<td>Rebuild or resume full label tables for fixing</td>
+<td><code>full_labels.rs</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Two ordering rules matter when changing this code. Only a new pricing call
+applies a pending midpoint move. A full-label pass for fixing leaves that move
+pending. During concatenation, an accepted route can tighten the cutoff for
+the next candidate, even within a <a href="simd.html">SIMD batch</a>.</p>
+<h2 id="master-solving-and-enumeration">Master solving and enumeration</h2>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/master/model/format/compilation.rs">Model compilation</a> builds the
+pricing graphs from network inputs. <a href="https://github.com/lseman/baldes/blob/main/src/master/model/lifecycle/routes.rs">Route fixing</a>
+updates row bounds, objective offsets and multiplicities for both fresh models
+and resumed nodes. During pricing, <a href="https://github.com/lseman/baldes/blob/main/src/master/model/pricing/duals.rs">dual updates</a>
+adjust arc costs before the solver evaluates
+<a href="https://github.com/lseman/baldes/blob/main/src/master/model/pricing/admission.rs">lower bounds</a>.</p>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/master/model/solve.rs">Master solving</a> prepares the loaded columns
+and publishes bound changes both at node entry and after transferring an
+enumerated universe. The <a href="https://github.com/lseman/baldes/blob/main/src/master/cg/driver.rs">column generation loop</a>
+keeps the installed columns and output in <code>MasterState</code>. Its separate
+<code>PricingState</code> can restart after phase I without discarding those columns.</p>
+<ul>
+<li><a href="https://github.com/lseman/baldes/blob/main/src/master/cg/driver/insertion.rs">Column insertion</a> preserves the
+order of pricing batches and applies the controller's column caps.</li>
+<li><a href="https://github.com/lseman/baldes/blob/main/src/master/cg/driver/recovery.rs">Feasibility recovery</a> handles both
+an infeasible LP and positive artificial columns after exact pricing.</li>
+<li><a href="https://github.com/lseman/baldes/blob/main/src/master/cg/driver/cut_round.rs">Cut rounds</a> evaluate stopping
+conditions and update the LP and column pools after separation.</li>
+<li><a href="https://github.com/lseman/baldes/blob/main/src/master/cg/driver/accuracy.rs">Convergence</a> tracks LP accuracy and
+the bounds used for stabilization. The integer certificate can remain valid
+after a coefficient change invalidates the LP estimate.</li>
+<li><a href="https://github.com/lseman/baldes/blob/main/src/master/cg/driver/checkpoint.rs">Checkpoints</a> capture the columns,
+artificials and stabilization state required to resume pricing.</li>
+<li><a href="https://github.com/lseman/baldes/blob/main/src/master/cg/driver/remap.rs">Column remapping</a> keeps loaded columns,
+tags and artificial indices aligned after LP deletions. Removing rows also
+requires <a href="https://github.com/lseman/baldes/blob/main/src/master/model/separation/cleanup.rs">row remapping</a>.</li>
+</ul>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/master/model/separation/mod.rs">Cut separation</a> schedules each
+round and installs its pending rows together. In that directory,
+<code>preparation.rs</code> validates the networks and prepares separators, <code>registry.rs</code>
+synchronizes rank-one and k-path cuts across networks, and <code>capacity.rs</code>
+builds capacity and resource-knapsack rows. Selection and NG tightening live
+in <code>relaxation.rs</code>. Theta rows and their dual repairs live in <code>recourse.rs</code>.</p>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/enumeration/engine/directional.rs">Directional enumeration</a> owns
+traversal order, pruning and deadlines. <a href="https://github.com/lseman/baldes/blob/main/src/enumeration/engine/join.rs">Enumeration joins</a>
+compute costs and recover the physical arc sequence. Forward and directional
+enumeration share the same coupled-resource cost calculation.</p>
+<h2 id="coupled-resources">Coupled resources</h2>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/interval.rs">Interval arithmetic</a>
+keeps the order of floating-point operations when evaluating dot products.
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/preparation.rs">Resource preparation</a>
+and <a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/cost.rs">arc cost envelopes</a>
+share the roundoff bound for repeated additions. A
+<a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/bounds/pairing.rs">pairing summary</a> can rule
+out combinations of label sets only when the query lies inside their bounds.</p>
+<p>For paired fronts, <a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/descriptor/relation/backward_filter.rs">backward filtering</a>
+checks coverage and scans lower bounds. <a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/descriptor/relation/waiting.rs">Waiting</a>
+uses the <a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/descriptor/relation/minimum.rs">minimum</a>
+of two fronts to find a meeting point. An unsupported calculation leaves
+feasibility unknown.</p>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/descriptor/composition.rs">Composition</a> reuses the
+outer segment index during strict-domain evaluation. The scan still charges
+the original lookup budget so work limits give consistent results.
+Run <code>cargo run --release --example paired_composition_bench</code> to measure
+prepared maps with 4, 32 and 256 segments.</p>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/graph/coupled/kernel/joining/replay.rs">Path replay</a> builds
+suffix states once per backward scan. If an extension fails, matching can
+still use completed suffixes. A bound over all splits requires the scan to
+finish successfully.</p>
+<h2 id="tree-search-and-strong-branching">Tree search and strong branching</h2>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/master/tree/adapters/model/setup.rs">Tree setup</a> validates fresh
+problems and resumed snapshots with the same branch-family checks. Resumed
+nodes supply their own shared rows, forbidden arcs and incidence configuration.
+<a href="https://github.com/lseman/baldes/blob/main/src/master/tree/adapters/model/settings.rs">Tree settings</a> define
+defaults, child directions and gap tolerances.</p>
+<p><a href="https://github.com/lseman/baldes/blob/main/src/master/tree/strong/model.rs">Strong branching</a> runs the trial
+phases. The <a href="https://github.com/lseman/baldes/tree/main/src/master/tree/strong/model">supporting modules</a> separate
+the decisions made before, during and after those trials.</p>
+<div class="table-scroll" role="region" aria-label="Data table" tabindex="0"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>proposal.rs</code></td>
+<td>Translate restrictions into child nodes and resolve direction overrides</td>
+</tr>
+<tr>
+<td><code>ordering.rs</code></td>
+<td>Rank proposals while preserving other families' positions</td>
+</tr>
+<tr>
+<td><code>admission.rs</code></td>
+<td>Allocate trial quotas across fresh proposals and history</td>
+</tr>
+<tr>
+<td><code>history.rs</code></td>
+<td>Record observations, update predictions and refresh retained proposals</td>
+</tr>
+<tr>
+<td><code>selection.rs</code></td>
+<td>Commit children, reuse completed evaluations and restore proof bounds</td>
+</tr>
+</tbody>
+</table></div>
+<p>Trial scores guide selection. Only independently established numerical and
+certified bounds may raise the corresponding child bounds.</p>
 <h2 id="additional-cut-configuration">Additional cut configuration</h2>
 <p>Strong k-path and route-load knapsack cuts are available in the Rust root API
 through <code>with_kpath_cuts</code> and <code>with_knapsack_cuts</code>. The latter takes original
@@ -71,6 +222,6 @@ through pricing, enumeration, and inherited master rows.</p>
 <nav class="page-turn" aria-label="Adjacent guides"><a href="../solver/deluxing.html"><small>Previous guide</small>DeLuxing column fixing <span aria-hidden="true">↗</span></a><a href="options.html"><small>Next guide</small>BALDES pricing options <span aria-hidden="true">↗</span></a></nav>
 <footer class="doc-footer">BALDES · Rust tools for vehicle routing · <a href="https://github.com/lseman/baldes/blob/main/LICENSE">MIT license</a></footer>
 </main>
-<aside class="doc-toc"><nav aria-label="On this page"><p class="eyebrow">ON THIS PAGE</p><a class="toc-level-2" href="#solver-components">Solver components</a><a class="toc-level-2" href="#additional-cut-configuration">Additional cut configuration</a><a class="toc-level-2" href="#references">References</a></nav></aside>
+<aside class="doc-toc"><nav aria-label="On this page"><p class="eyebrow">ON THIS PAGE</p><a class="toc-level-2" href="#solver-components">Solver components</a><a class="toc-level-2" href="#labeling-engine">Labeling engine</a><a class="toc-level-2" href="#master-solving-and-enumeration">Master solving and enumeration</a><a class="toc-level-2" href="#coupled-resources">Coupled resources</a><a class="toc-level-2" href="#tree-search-and-strong-branching">Tree search and strong branching</a><a class="toc-level-2" href="#additional-cut-configuration">Additional cut configuration</a><a class="toc-level-2" href="#references">References</a></nav></aside>
 </div>
 </body></html>
