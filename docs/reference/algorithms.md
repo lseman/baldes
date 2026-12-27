@@ -24,10 +24,90 @@
 - Solomon VRPTW and CVRPLIB CVRP input, HGS heuristic, initial-column seeding, and root solving.
 - Dynamic NG strengthening from master cycles at configurable separator priority.
 
-The core solver uses only the Rust standard library. The `clp` feature links
+The labeling engine uses Rayon for parallel sweeps. The `clp` feature links
 COIN-OR Clp through its C interface for the restricted master. The optional
 `highs` feature adds a HiGHS LP backend and integer solving. The `gurobi` feature
 adds a dynamically linked Gurobi LP backend; see [backend setup](../guides/build.md).
+
+## Labeling engine
+
+Start with [solve.rs](../../src/labeling/engine/solve.rs) to follow a pricing
+call from graph validation through search and route collection. The files in
+[`src/labeling/engine/`](../../src/labeling/engine/) divide the work as follows.
+
+| Task | Where to look |
+| --- | --- |
+| Reset label storage, counters and resource modes | `preparation.rs` |
+| Schedule directions and replay terminal candidates in order | `directions.rs` |
+| Traverse buckets and filter labels | `sweep.rs` |
+| Extend a label along an arc | `extension.rs` |
+| Find candidate pairs and update the route cutoff | `concatenation.rs` |
+| Check one pair or terminal and compute its reduced cost | `join.rs` |
+| Trace routes and apply output filtering | `reconstruction.rs` |
+| Rebuild or resume full label tables for fixing | `full_labels.rs` |
+
+Two ordering rules matter when changing this code. Only a new pricing call
+applies a pending midpoint move. A full-label pass for fixing leaves that move
+pending. During concatenation, an accepted route can tighten the cutoff for
+the next candidate, even within a [SIMD batch](simd.md).
+
+## Master solving and enumeration
+
+[Master solving](../../src/master/model/solve.rs) prepares the loaded columns
+and publishes bound changes both at node entry and after transferring an
+enumerated universe. The [column generation loop](../../src/master/cg/driver.rs)
+keeps the installed columns and output in `MasterState`. Its separate
+`PricingState` can restart after phase I without discarding those columns.
+
+- [Column insertion](../../src/master/cg/driver/insertion.rs) preserves the
+  order of pricing batches and applies the controller's column caps.
+- [Feasibility recovery](../../src/master/cg/driver/recovery.rs) handles both
+  an infeasible LP and positive artificial columns after exact pricing.
+- [Cut rounds](../../src/master/cg/driver/cut_round.rs) evaluate stopping
+  conditions and update the LP and column pools after separation.
+- [Convergence](../../src/master/cg/driver/accuracy.rs) tracks LP accuracy and
+  the bounds used for stabilization. The integer certificate can remain valid
+  after a coefficient change invalidates the LP estimate.
+- [Checkpoints](../../src/master/cg/driver/checkpoint.rs) capture the columns,
+  artificials and stabilization state required to resume pricing.
+- [Column remapping](../../src/master/cg/driver/remap.rs) keeps loaded columns,
+  tags and artificial indices aligned after LP deletions. Removing rows also
+  requires [row remapping](../../src/master/model/separation/cleanup.rs).
+
+[Cut separation](../../src/master/model/separation/mod.rs) schedules each
+round and installs its pending rows together. In that directory,
+`preparation.rs` validates the networks and prepares separators, `registry.rs`
+synchronizes rank-one and k-path cuts across networks, and `capacity.rs`
+builds capacity and resource-knapsack rows. Selection and NG tightening live
+in `relaxation.rs`. Theta rows and their dual repairs live in `recourse.rs`.
+
+[Directional enumeration](../../src/enumeration/engine/directional.rs) owns
+traversal order, pruning and deadlines. [Enumeration joins](../../src/enumeration/engine/join.rs)
+compute costs and recover the physical arc sequence. Forward and directional
+enumeration share the same coupled-resource cost calculation.
+
+## Tree search and strong branching
+
+[Tree setup](../../src/master/tree/adapters/model/setup.rs) validates fresh
+problems and resumed snapshots with the same branch-family checks. Resumed
+nodes supply their own shared rows, forbidden arcs and incidence configuration.
+[Tree settings](../../src/master/tree/adapters/model/settings.rs) define
+defaults, child directions and gap tolerances.
+
+[Strong branching](../../src/master/tree/strong/model.rs) runs the trial
+phases. The [supporting modules](../../src/master/tree/strong/model/) separate
+the decisions made before, during and after those trials.
+
+| Module | Responsibility |
+| --- | --- |
+| `proposal.rs` | Translate restrictions into child nodes and resolve direction overrides |
+| `ordering.rs` | Rank proposals while preserving other families' positions |
+| `admission.rs` | Allocate trial quotas across fresh proposals and history |
+| `history.rs` | Record observations, update predictions and refresh retained proposals |
+| `selection.rs` | Commit children, reuse completed evaluations and restore proof bounds |
+
+Trial scores guide selection. Only independently established numerical and
+certified bounds may raise the corresponding child bounds.
 
 ## Additional cut configuration
 

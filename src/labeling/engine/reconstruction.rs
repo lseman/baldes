@@ -1,6 +1,28 @@
 use super::*;
 
 impl<const D: usize> LabelingEngine<D> {
+    /// Keep the best reconstructible cost even when output filtering drops the route.
+    pub(super) fn collect_routes(
+        &self,
+        g: &Graph<D>,
+        controls: &Controls,
+        pool: RoutePool,
+    ) -> Result<(f64, Vec<Route>)> {
+        // The minimum is the first candidate that can be recorded.
+        let mut minimum = None;
+        let mut columns = vec![];
+        for c in pool.into_sorted() {
+            let Some(route) = self.reconstruct(g, c.value, c.cost)? else {
+                continue;
+            };
+            minimum.get_or_insert(c.cost);
+            if !controls.negative_only || c.cost < controls.zero_threshold - EPSILON {
+                columns.push(route);
+            }
+        }
+        Ok((minimum.unwrap_or(NO_ROUTE_COST), columns))
+    }
+
     // Trace each half once. Forward labels carry the actual waiting schedule,
     // while suffix arcs already appear in travel order as we follow parents.
     fn trace_route(

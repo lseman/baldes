@@ -53,12 +53,19 @@ impl<const D: usize> HotColumns<D> {
     pub(crate) fn retain_subsequence(&mut self, original: &[usize], retained: &[usize]) {
         debug_assert_eq!(original.len(), self.key.len());
         let mut kept = 0;
-        for (read, &id) in original.iter().enumerate() {
-            if retained.get(kept) == Some(&id) {
-                if kept != read {
-                    self.move_run(read..read + 1, kept);
-                }
+        let mut read = 0;
+        while kept < retained.len() {
+            while original[read] != retained[kept] {
+                read += 1;
+            }
+            let start = read;
+            let destination = kept;
+            while kept < retained.len() && original[read] == retained[kept] {
                 kept += 1;
+                read += 1;
+            }
+            if start != destination {
+                self.move_run(start..read, destination);
             }
         }
         debug_assert_eq!(kept, retained.len());

@@ -129,40 +129,26 @@ pub struct LabelingEngine<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS 
     load_completion: Option<load_completion::LoadCompletion>,
     resource_error: AtomicBool,
 }
-/// Replays a sweep's terminal candidates into the pool, in recorded order.
-fn insert_terminals(
-    pool: &mut SolutionPool<(Option<usize>, Option<usize>)>,
-    forward: bool,
-    terminals: &[(usize, f64, usize)],
-) {
-    for &(group, cost, target) in terminals {
-        pool.insert(
-            group,
-            cost,
-            0.,
-            if forward {
-                (Some(target), None)
-            } else {
-                (None, Some(target))
-            },
-        );
-    }
-}
+/// Forward and backward label IDs, either of which may be absent for a terminal.
+type RoutePool = SolutionPool<(Option<usize>, Option<usize>)>;
 
 mod completion;
+mod concatenation;
 mod context;
 mod cuts;
+mod directions;
+mod extension;
 mod fixing;
+mod full_labels;
+mod join;
+mod load_completion;
 mod preparation;
 mod presence;
 mod reconstruction;
 mod solve;
 mod sweep;
+
 use context::Context;
-
-mod directions;
-
-mod load_completion;
 
 #[cfg(test)]
 #[path = "../../../tests/unit/labeling/engine/paired_split_tests.rs"]

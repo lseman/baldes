@@ -682,3 +682,35 @@ fn hot_column_compaction_preserves_all_fields_and_allocations() {
         }
     }
 }
+
+#[test]
+fn compaction_preserves_all_hot_columns_for_every_subsequence() {
+    let original = [11, 42, 7, 31, 16, 0, 9, 2];
+    for mask in 0..256 {
+        let mut columns = HotColumns::<2>::default();
+        let mut retained = Vec::new();
+        for (i, &id) in original.iter().enumerate() {
+            let x = id as f64;
+            columns.push(HotLabel {
+                key: x,
+                cost: -x,
+                additional_cost: x + 1.,
+                resources: [x + 2., x + 3.],
+                hops: id,
+                ng: id as NgMask,
+            });
+            if mask & (1 << i) != 0 {
+                retained.push(id);
+            }
+        }
+        columns.retain_subsequence(&original, &retained);
+        assert_eq!(columns.key.len(), retained.len());
+        for (i, &id) in retained.iter().enumerate() {
+            let h = columns.get(i);
+            let x = id as f64;
+            assert_eq!((h.key, h.cost, h.additional_cost), (x, -x, x + 1.));
+            assert_eq!(h.resources, [x + 2., x + 3.]);
+            assert_eq!((h.hops, h.ng), (id, id as NgMask));
+        }
+    }
+}

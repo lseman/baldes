@@ -1,23 +1,76 @@
 use super::sweep::Sweep;
 use super::*;
 
+// Expand at the borrow site so the sweep can mutably borrow storage and
+// scratch while sharing only the read-only fields with the other direction.
+macro_rules! sweep_context {
+    ($engine:ident) => {
+        Context {
+            grid: &$engine.grid,
+            ng: &$engine.ng,
+            branching: &$engine.branching,
+            forbidden_arcs: &$engine.forbidden_arcs,
+            cuts: &$engine.cuts,
+            controls: &$engine.controls,
+            phase: $engine.phase,
+            consumption_joins: $engine.consumption_joins,
+            symmetric_costs: &$engine.symmetric_costs,
+            coupled_costs: $engine.coupled_costs,
+            coupled_completion: &$engine.coupled_completion,
+            resource_error: &$engine.resource_error,
+            load_completion: $engine.load_completion.as_ref(),
+        }
+    };
+}
+
+/// Replays a sweep's terminal candidates into the pool, in recorded order.
+fn insert_terminals(pool: &mut RoutePool, forward: bool, terminals: &[(usize, f64, usize)]) {
+    for &(group, cost, target) in terminals {
+        pool.insert(
+            group,
+            cost,
+            0.,
+            if forward {
+                (Some(target), None)
+            } else {
+                (None, Some(target))
+            },
+        );
+    }
+}
+
+// A standalone caller runs the forward sweep itself. Reuse one helper per
+// calling thread instead of starting the global Rayon pool for a single task.
+// Inside a tree worker, share the existing pool and its concurrency budget.
+fn join_sweeps<A: Send, B: Send>(
+    forward: impl FnOnce() -> A + Send,
+    backward: impl FnOnce() -> B + Send,
+) -> (A, B) {
+    if rayon::current_thread_index().is_some() {
+        return rayon::join(forward, backward);
+    }
+    thread_local! {
+        static HELPER: Option<rayon::ThreadPool> = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .thread_name(|_| "baldes-backward".into())
+            .build().ok();
+    }
+    HELPER.with(|pool| {
+        let Some(pool) = pool else {
+            return (forward(), backward());
+        };
+        let mut result = None;
+        let first = pool.in_place_scope(|scope| {
+            scope.spawn(|_| result = Some(backward()));
+            forward()
+        });
+        (first, result.expect("backward sweep completed"))
+    })
+}
+
 impl<const D: usize> LabelingEngine<D> {
     pub(super) fn ctx(&self) -> Context<'_, D> {
-        Context {
-            grid: &self.grid,
-            ng: &self.ng,
-            branching: &self.branching,
-            forbidden_arcs: &self.forbidden_arcs,
-            cuts: &self.cuts,
-            controls: &self.controls,
-            phase: self.phase,
-            consumption_joins: self.consumption_joins,
-            symmetric_costs: &self.symmetric_costs,
-            coupled_costs: self.coupled_costs,
-            coupled_completion: &self.coupled_completion,
-            resource_error: &self.resource_error,
-            load_completion: self.load_completion.as_ref(),
-        }
+        sweep_context!(self)
     }
 
     pub(super) fn vertex_step(&self, label: &mut StoredLabel<D>) {
@@ -56,21 +109,7 @@ impl<const D: usize> LabelingEngine<D> {
         counts: &'a (AtomicUsize, AtomicUsize),
         completion: Option<(f64, bool, bool)>,
     ) -> Sweep<'a, D> {
-        let ctx = Context {
-            grid: &self.grid,
-            ng: &self.ng,
-            branching: &self.branching,
-            forbidden_arcs: &self.forbidden_arcs,
-            cuts: &self.cuts,
-            controls: &self.controls,
-            phase: self.phase,
-            consumption_joins: self.consumption_joins,
-            symmetric_costs: &self.symmetric_costs,
-            coupled_costs: self.coupled_costs,
-            coupled_completion: &self.coupled_completion,
-            resource_error: &self.resource_error,
-            load_completion: self.load_completion.as_ref(),
-        };
+        let ctx = sweep_context!(self);
         let (storage, other, scratch) = if forward {
             (&mut self.forward, &self.backward, &mut self.forward_scratch)
         } else {
@@ -125,7 +164,7 @@ impl<const D: usize> LabelingEngine<D> {
         forward: bool,
         controls: &Controls,
         started: Instant,
-        pool: &mut SolutionPool<(Option<usize>, Option<usize>)>,
+        pool: &mut RoutePool,
     ) -> Result<()> {
         self.run_direction_with_completion(g, forward, controls, started, pool, None)
     }
@@ -136,7 +175,7 @@ impl<const D: usize> LabelingEngine<D> {
         forward: bool,
         controls: &Controls,
         started: Instant,
-        pool: &mut SolutionPool<(Option<usize>, Option<usize>)>,
+        pool: &mut RoutePool,
         completion: Option<(f64, bool, bool)>,
     ) -> Result<()> {
         let scratch = if forward {
@@ -173,23 +212,9 @@ impl<const D: usize> LabelingEngine<D> {
         g: &Graph<D>,
         controls: &Controls,
         started: Instant,
-        pool: &mut SolutionPool<(Option<usize>, Option<usize>)>,
+        pool: &mut RoutePool,
     ) -> Result<(f64, f64)> {
-        let ctx = Context {
-            grid: &self.grid,
-            ng: &self.ng,
-            branching: &self.branching,
-            forbidden_arcs: &self.forbidden_arcs,
-            cuts: &self.cuts,
-            controls: &self.controls,
-            phase: self.phase,
-            consumption_joins: self.consumption_joins,
-            symmetric_costs: &self.symmetric_costs,
-            coupled_costs: self.coupled_costs,
-            coupled_completion: &self.coupled_completion,
-            resource_error: &self.resource_error,
-            load_completion: self.load_completion.as_ref(),
-        };
+        let ctx = sweep_context!(self);
         let vertices = self.extension_checks.len();
         let mut statistics = Statistics::default();
         self.backward_checks.0.resize(vertices, 0);
@@ -238,14 +263,7 @@ impl<const D: usize> LabelingEngine<D> {
             (result, begin.elapsed().as_secs_f64())
         };
         let ((forward_result, forward_time), (backward_result, backward_time)) =
-            std::thread::scope(|scope| {
-                let handle = scope.spawn(|| timed(&mut backward, false));
-                let forward_result = timed(&mut forward, true);
-                (
-                    forward_result,
-                    handle.join().expect("backward labeling sweep panicked"),
-                )
-            });
+            join_sweeps(|| timed(&mut forward, true), || timed(&mut backward, false));
         self.statistics.absorb(&statistics);
         for (total, part) in self
             .extension_checks

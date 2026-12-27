@@ -1,12 +1,24 @@
 use super::*;
 
 impl<const D: usize> LabelStorage<D> {
+    pub(in crate::labeling) fn active_count(&self) -> usize {
+        self.buckets
+            .iter()
+            .flatten()
+            .map(|bucket| bucket.active.len())
+            .sum()
+    }
+
     /// Release the peak-sized label arena, but keep the small per-bucket
     /// index and hot-column allocations. The raw-objective workspace is
     /// re-swept on each pricing call; dropping the bucket vectors as well
     /// made every call regrow all of them from empty.
     pub(crate) fn release_records(&mut self) {
         self.labels.release_records();
+        self.clear_indices();
+    }
+
+    fn clear_indices(&mut self) {
         for bucket in self.buckets.iter_mut().flatten() {
             bucket.active.clear();
             bucket.hot.truncate(0);
@@ -51,16 +63,7 @@ impl<const D: usize> LabelStorage<D> {
             return;
         }
         self.labels.clear();
-        for bucket in self.buckets.iter_mut().flatten() {
-            bucket.active.clear();
-            bucket.hot.truncate(0);
-            bucket.archived.clear();
-            bucket.next_id = 0;
-            bucket.lower_cost = 1e12;
-            bucket.knapsack_lower_cost = 1e12;
-        }
-        self.crossing.iter_mut().for_each(Vec::clear);
-        self.root = None;
+        self.clear_indices();
     }
 
     pub fn retain(&mut self, mut label: StoredLabel<D>) -> usize {

@@ -318,6 +318,44 @@ pub(super) fn prepare_with_seed_routes<const D: usize>(
     Ok((master, state, options))
 }
 
+/// Publish bound changes against the columns currently installed in the LP.
+/// A transferred enumeration universe replaces the original seed columns.
+fn preprocess_loaded<const D: usize>(
+    master: &mut ClpMaster,
+    state: &mut State<D>,
+    options: &mut Options,
+) -> Result<()> {
+    let loaded: Vec<_> = if let Some(warm) = &options.cg.warm_start {
+        warm.columns
+            .iter()
+            .enumerate()
+            .filter_map(|(c, m)| {
+                m.as_ref()
+                    .filter(|m| m.tag >= 0)
+                    .map(|m| (c, m.tag as usize))
+            })
+            .collect()
+    } else {
+        options
+            .cg
+            .known
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.tag >= 0)
+            .map(|(c, m)| (c, m.tag as usize))
+            .collect()
+    };
+    let previous_bounds: Vec<_> = state.master_variables.iter().map(|v| v.bounds).collect();
+    preprocessing_adapter::apply(master, state, &loaded, &options.preprocessing)?;
+    master_variables::publish::bounds(
+        master,
+        state,
+        &previous_bounds,
+        &mut options.cg.known,
+        options.cg.warm_start.as_mut(),
+    )
+}
+
 pub(super) fn run<const D: usize>(
     mut master: ClpMaster,
     mut state: State<D>,
@@ -456,35 +494,7 @@ pub(super) fn run<const D: usize>(
     } else {
         false
     };
-    let loaded: Vec<_> = if let Some(warm) = &options.cg.warm_start {
-        warm.columns
-            .iter()
-            .enumerate()
-            .filter_map(|(c, m)| {
-                m.as_ref()
-                    .filter(|m| m.tag >= 0)
-                    .map(|m| (c, m.tag as usize))
-            })
-            .collect()
-    } else {
-        options
-            .cg
-            .known
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.tag >= 0)
-            .map(|(c, m)| (c, m.tag as usize))
-            .collect()
-    };
-    let previous_bounds: Vec<_> = state.master_variables.iter().map(|v| v.bounds).collect();
-    preprocessing_adapter::apply(&mut master, &mut state, &loaded, &options.preprocessing)?;
-    master_variables::publish::bounds(
-        &mut master,
-        &mut state,
-        &previous_bounds,
-        &mut options.cg.known,
-        options.cg.warm_start.as_mut(),
-    )?;
+    preprocess_loaded(&mut master, &mut state, &mut options)?;
     if options.preprocessing.enabled {
         retirement::apply(
             &mut master,
@@ -840,30 +850,7 @@ fn execute_node_cg<const D: usize>(
             // They previously ran after the eager transfer; preserve that
             // ordering here before any resumed pricing or bound publication.
             let mut state = state.borrow_mut();
-            let loaded: Vec<_> = options
-                .cg
-                .warm_start
-                .as_ref()
-                .unwrap()
-                .columns
-                .iter()
-                .enumerate()
-                .filter_map(|(column, metadata)| {
-                    metadata
-                        .as_ref()
-                        .filter(|metadata| metadata.tag >= 0)
-                        .map(|metadata| (column, metadata.tag as usize))
-                })
-                .collect();
-            let previous_bounds: Vec<_> = state.master_variables.iter().map(|v| v.bounds).collect();
-            preprocessing_adapter::apply(&mut master, &mut state, &loaded, &options.preprocessing)?;
-            master_variables::publish::bounds(
-                &mut master,
-                &mut state,
-                &previous_bounds,
-                &mut options.cg.known,
-                options.cg.warm_start.as_mut(),
-            )?;
+            preprocess_loaded(&mut master, &mut state, &mut options)?;
         }
         previous = Some(current);
     };

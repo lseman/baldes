@@ -1,6 +1,37 @@
 use super::*;
 
 impl<const D: usize> LabelingEngine<D> {
+    /// Reset both directions for pricing or a fresh full-label pass. Only
+    /// pricing consumes a pending midpoint move, before calling this method.
+    pub(super) fn reset_search_state(&mut self, g: &Graph<D>) {
+        self.extension_checks.fill(0);
+        self.filter_checks.fill(0);
+        self.half_ready = false;
+        self.full_ready = false;
+        self.last_costs.clear();
+        self.last_costs
+            .extend(g.arcs.iter().map(|a| a.reduced_cost));
+        self.last_original_costs.clear();
+        self.last_original_costs
+            .extend(g.arcs.iter().map(|a| a.cost));
+        self.forward
+            .reset(self.grid.forward.buckets.iter().map(Vec::len));
+        self.backward
+            .reset(self.grid.backward.buckets.iter().map(Vec::len));
+        let protected = self.cuts.knapsack.dominance_protected_resources();
+        self.forward.protected_resources.clone_from(&protected);
+        self.backward.protected_resources = protected;
+        let cuts = self.has_cuts();
+        let branching = self.branching.resources != 0;
+        let extended = self.coupled_present || self.cuts.presence.active();
+        for storage in [&mut self.forward, &mut self.backward] {
+            storage
+                .labels
+                .set_resource_mode(!cuts && !branching, !cuts && branching, extended);
+        }
+        self.statistics = Statistics::default();
+    }
+
     /// A retained raw-domain workspace keeps only reusable preparation. Avoid
     /// holding a second peak-sized label arena for every master network.
     pub(crate) fn release_raw_labels(&mut self) {
@@ -288,10 +319,7 @@ impl<const D: usize> LabelingEngine<D> {
             }
     }
     pub(super) fn runtime_bidirectional(&self) -> bool {
-        self.controls.bidirectional
-            && !self.controls.backward_only
-            && (self.controls.bidirectional_mode == 1
-                || (self.controls.bidirectional_mode == 2 && self.phase.exact()))
+        self.ctx().runtime_bidirectional()
     }
     /// Refresh conservative cost potentials after dual changes. Costs with
     /// nonzero reversal cycles require ordinary directional labeling.

@@ -11,3 +11,4 @@ pub struct Enumeration<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> 
 
 mod directional;
 mod forward;
+mod join;

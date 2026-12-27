@@ -1,4 +1,4 @@
-use super::context::ScalarExtension;
+use super::extension::ScalarExtension;
 use super::*;
 
 /// Scratch belongs to one direction's sweep. No labels or search outcomes are

@@ -8,6 +8,12 @@ Both features are off by default. Runtime detection keeps binaries portable:
 AVX-512F (when compiled in), AVX2, then the portable implementation. Scans
 shorter than 16 remaining labels use the portable implementation.
 
+With `simd`, concatenation checks eight candidates at a time when the first
+two resources are disposable and there is no coupled kernel. The compiler
+can vectorize these contiguous comparisons. Each candidate still observes
+the current cost cutoff in storage order. Remaining candidates and incomplete
+blocks go through the full join checks.
+
 With `simd`, rank-one local-search bitset accumulation also uses AVX2 on
 supported x86-64 CPUs for differences spanning at least 16 `u64` words.
 The kernel widens integer AND/OR operations through compiler vectorization;

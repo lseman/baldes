@@ -1,3 +1,4 @@
+use super::join::{coupled_canonical_join, crossing_arc_path, crossing_cost, terminal_arc_path};
 use super::*;
 
 impl<const D: usize> Enumeration<D> {
@@ -531,6 +532,14 @@ impl<const D: usize> Enumeration<D> {
             started.elapsed() > controls.time_limit
                 || concatenation_limit.is_some_and(|limit| concatenation_started.elapsed() > limit)
         };
+        // Keep independent counters for indexing, bound preparation and scans.
+        let tick = |count: &mut usize| -> Result<()> {
+            *count = count.wrapping_add(1);
+            if *count & 255 == 0 && expired() {
+                return Err(incomplete("enumeration concatenation time limit exceeded"));
+            }
+            Ok(())
+        };
         let opposite = if consumption { &forward } else { &backward };
         let mut buckets: Vec<Vec<Vec<usize>>> = grid
             .direction(consumption)
@@ -541,10 +550,7 @@ impl<const D: usize> Enumeration<D> {
         let mut indexed = 0usize;
         for row in &opposite.partitions {
             for &id in row {
-                indexed = indexed.wrapping_add(1);
-                if indexed & 255 == 0 && expired() {
-                    return Err(incomplete("enumeration concatenation time limit exceeded"));
-                }
+                tick(&mut indexed)?;
                 let label = &opposite.arena[id];
                 let vertex = grid.internal[label.vertex];
                 if let Some(k) = grid
@@ -634,10 +640,7 @@ impl<const D: usize> Enumeration<D> {
                 .enumerate()
             {
                 for predecessor in &graph_bucket.predecessors {
-                    preparation_work = preparation_work.wrapping_add(1);
-                    if preparation_work & 255 == 0 && expired() {
-                        return Err(incomplete("enumeration concatenation time limit exceeded"));
-                    }
+                    tick(&mut preparation_work)?;
                     if let Some(dependents) = successors.get_mut(predecessor.bucket.bucket) {
                         dependents.push(bucket);
                     }
@@ -648,10 +651,7 @@ impl<const D: usize> Enumeration<D> {
                 .collect();
             while let Some(bucket) = work.pop() {
                 for &dependent in &successors[bucket] {
-                    preparation_work = preparation_work.wrapping_add(1);
-                    if preparation_work & 255 == 0 && expired() {
-                        return Err(incomplete("enumeration concatenation time limit exceeded"));
-                    }
+                    tick(&mut preparation_work)?;
                     if bounds[bucket] < bounds[dependent] {
                         bounds[dependent] = bounds[bucket];
                         work.push(dependent);
@@ -664,10 +664,7 @@ impl<const D: usize> Enumeration<D> {
         if g.coupled_kernel().is_some_and(|k| k.has_costs()) {
             for row in &opposite.partitions {
                 for &id in row {
-                    preparation_work = preparation_work.wrapping_add(1);
-                    if preparation_work & 255 == 0 && expired() {
-                        return Err(incomplete("enumeration concatenation time limit exceeded"));
-                    }
+                    tick(&mut preparation_work)?;
                     coupled_completion.include(opposite.arena[id].coupled_state.as_deref());
                 }
             }
@@ -680,22 +677,14 @@ impl<const D: usize> Enumeration<D> {
             for vertex in &buckets {
                 let mut row = Vec::with_capacity(vertex.len());
                 for bucket in vertex {
-                    preparation_work = preparation_work.wrapping_add(1);
-                    if preparation_work & 255 == 0 && expired() {
-                        return Err(incomplete("enumeration concatenation time limit exceeded"));
-                    }
+                    tick(&mut preparation_work)?;
                     if bucket.is_empty() {
                         row.push(None);
                         continue;
                     }
                     let mut bounds = crate::graph::coupled::CoupledStateBounds::default();
                     for &id in bucket {
-                        preparation_work = preparation_work.wrapping_add(1);
-                        if preparation_work & 255 == 0 && expired() {
-                            return Err(incomplete(
-                                "enumeration concatenation time limit exceeded",
-                            ));
-                        }
+                        tick(&mut preparation_work)?;
                         bounds.include(opposite.arena[id].coupled_state.as_deref());
                     }
                     row.push(Some(Box::new(bounds)));
@@ -710,10 +699,7 @@ impl<const D: usize> Enumeration<D> {
         for vertex in 0..grid.order.len() {
             let v = grid.order[vertex];
             for f in &crossing[v] {
-                examined = examined.wrapping_add(1);
-                if examined & 255 == 0 && expired() {
-                    return Err(incomplete("enumeration concatenation time limit exceeded"));
-                }
+                tick(&mut examined)?;
                 let resource_lower = g.coupled_kernel().map_or(0., |kernel| {
                     kernel.completion_correction_lower(
                         true,
@@ -778,10 +764,7 @@ impl<const D: usize> Enumeration<D> {
                 };
                 let mut pending = vec![(k, 0usize)];
                 while let Some((bucket, min)) = pending.pop() {
-                    examined = examined.wrapping_add(1);
-                    if examined & 255 == 0 && expired() {
-                        return Err(incomplete("enumeration concatenation time limit exceeded"));
-                    }
+                    tick(&mut examined)?;
                     let lower = bucket_bounds[vertex][bucket];
                     if lower == f64::INFINITY {
                         continue;
@@ -807,12 +790,7 @@ impl<const D: usize> Enumeration<D> {
                     .iter()
                     .enumerate()
                     {
-                        examined = examined.wrapping_add(1);
-                        if examined & 255 == 0 && expired() {
-                            return Err(incomplete(
-                                "enumeration concatenation time limit exceeded",
-                            ));
-                        }
+                        tick(&mut examined)?;
                         let b = &opposite.arena[id];
                         let candidate_key = if position == 0 {
                             label_key(b)
@@ -852,66 +830,11 @@ impl<const D: usize> Enumeration<D> {
                         ) {
                             continue;
                         }
-                        let (cost, original_cost) =
-                            if g.coupled_kernel().is_some_and(|kernel| kernel.has_costs()) {
-                                let f_state = f
-                                    .coupled_state
-                                    .as_deref()
-                                    .ok_or_else(|| invalid("missing coupled crossing state"))?;
-                                let b_state = b
-                                    .coupled_state
-                                    .as_deref()
-                                    .ok_or_else(|| invalid("missing coupled suffix state"))?;
-                                let Some((reduced, original)) =
-                                    coupled_canonical_join(g, f_state, b_state)?
-                                else {
-                                    continue;
-                                };
-                                (
-                                    match &cuts {
-                                        Some(c) => c.join(g, consumption, f, b, reduced)?,
-                                        None => reduced,
-                                    },
-                                    original,
-                                )
-                            } else {
-                                let correction = if let Some(kernel) = g.coupled_kernel() {
-                                    let f_state = f
-                                        .coupled_state
-                                        .as_deref()
-                                        .ok_or_else(|| invalid("missing coupled crossing state"))?;
-                                    let b_state = b
-                                        .coupled_state
-                                        .as_deref()
-                                        .ok_or_else(|| invalid("missing coupled suffix state"))?;
-                                    let Some(value) = (if consumption {
-                                        kernel.join_reversed(f_state, b_state)?
-                                    } else {
-                                        kernel.join(f_state, b_state)?
-                                    }) else {
-                                        continue;
-                                    };
-                                    value
-                                } else {
-                                    0.
-                                };
-                                (
-                                    match &cuts {
-                                        Some(c) => c.join(
-                                            g,
-                                            consumption,
-                                            f,
-                                            b,
-                                            ((f.reduced_cost + b.reduced_cost) + 0.0) + 0.0,
-                                        )?,
-                                        None => f.reduced_cost + b.reduced_cost,
-                                    } + correction,
-                                    f.original_cost + b.original_cost + correction,
-                                )
-                            };
-                        if !cost.is_finite() || !original_cost.is_finite() {
-                            return Err(incomplete("enumeration join cost overflow"));
-                        }
+                        let Some((cost, original_cost)) =
+                            crossing_cost(g, cuts, consumption, f, b)?
+                        else {
+                            continue;
+                        };
                         if cost >= controls.cutoff {
                             pruning.joined(cost);
                             continue;
@@ -984,21 +907,11 @@ impl<const D: usize> Enumeration<D> {
                         &grid.direction(consumption).buckets[vertex][bucket].predecessors;
                     let mut end = 0;
                     while end < predecessors.len() && predecessors[end].bucket.bucket >= min {
-                        examined = examined.wrapping_add(1);
-                        if examined & 255 == 0 && expired() {
-                            return Err(incomplete(
-                                "enumeration concatenation time limit exceeded",
-                            ));
-                        }
+                        tick(&mut examined)?;
                         end += 1;
                     }
                     for p in predecessors[..end].iter().rev() {
-                        examined = examined.wrapping_add(1);
-                        if examined & 255 == 0 && expired() {
-                            return Err(incomplete(
-                                "enumeration concatenation time limit exceeded",
-                            ));
-                        }
+                        tick(&mut examined)?;
                         pending.push((p.bucket.bucket, min.max(p.minimum)));
                     }
                 }
@@ -1016,90 +929,4 @@ impl<const D: usize> Enumeration<D> {
             pruning,
         })
     }
-}
-
-/// Physical identities and canonical arc order are retained independently of
-/// function-front normalization and the direction used to construct labels.
-fn terminal_arc_path<const D: usize>(
-    label: &Label<D>,
-    arena: &[Label<D>],
-    forward: bool,
-) -> Vec<usize> {
-    let mut arcs = Vec::new();
-    let mut label = label;
-    loop {
-        if let Some(arc) = label.arc {
-            arcs.push(arc);
-        }
-        let Some(parent) = label.parent else {
-            break;
-        };
-        label = &arena[parent];
-    }
-    if forward {
-        arcs.reverse();
-    }
-    arcs
-}
-
-fn crossing_arc_path<const D: usize>(
-    forward: &Label<D>,
-    backward: &Label<D>,
-    forward_arena: &[Label<D>],
-    backward_arena: &[Label<D>],
-    consumption: bool,
-    reverse: &[usize],
-) -> Vec<usize> {
-    let mut arcs = terminal_arc_path(forward, forward_arena, true);
-    let suffix = terminal_arc_path(backward, backward_arena, false);
-    if consumption {
-        arcs.extend(suffix.into_iter().map(|arc| reverse[arc]));
-    } else {
-        arcs.extend(suffix);
-    }
-    arcs
-}
-
-/// Combine the retained scalar and resource costs for a joined route.
-pub(super) fn coupled_canonical_join<const D: usize>(
-    g: &Graph<D>,
-    forward: &crate::graph::coupled::CoupledLabelState,
-    backward: &crate::graph::coupled::CoupledLabelState,
-) -> Result<Option<(f64, f64)>> {
-    let kernel = g
-        .coupled_kernel()
-        .ok_or_else(|| invalid("missing coupled join kernel"))?;
-    let Some((resource, original_resource)) = kernel.join_objective_costs(forward, backward)?
-    else {
-        return Ok(None);
-    };
-    let mut reduced = forward
-        .scalar_reduced_cost()
-        .ok_or_else(|| invalid("missing coupled forward scalar accounting"))?;
-    let mut original = forward
-        .scalar_original_cost()
-        .ok_or_else(|| invalid("missing coupled forward scalar accounting"))?;
-    if kernel.machine_paired_join_complete() {
-        reduced += backward
-            .scalar_reduced_cost()
-            .ok_or_else(|| invalid("missing coupled backward scalar accounting"))?;
-        reduced += 0.;
-        original += backward
-            .scalar_original_cost()
-            .ok_or_else(|| invalid("missing coupled backward scalar accounting"))?;
-    } else {
-        for arc in kernel.suffix_arcs(backward) {
-            reduced += g.arcs[arc].reduced_cost;
-            original += g.arcs[arc].cost;
-            if !reduced.is_finite() || !original.is_finite() {
-                return Err(incomplete("coupled enumeration base cost overflow"));
-            }
-        }
-    }
-    reduced += resource;
-    original += original_resource;
-    if !reduced.is_finite() || !original.is_finite() {
-        return Err(incomplete("coupled enumeration objective overflow"));
-    }
-    Ok(Some((reduced, original)))
 }

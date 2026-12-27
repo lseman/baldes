@@ -4,7 +4,7 @@ impl<const D: usize> LabelingEngine<D> {
     /// Whether packed rank-one/strong-k-path tables are active. Presence and
     /// knapsack costs have separate preparations in `self.cuts`.
     pub fn has_cuts(&self) -> bool {
-        !self.cuts.inputs.is_empty() || !self.cuts.kpath.is_empty()
+        self.ctx().has_cuts()
     }
 
     /// Limited-memory cut tables for both directions. False when a vertex
@@ -209,118 +209,5 @@ impl<const D: usize> LabelingEngine<D> {
                 self.storage_mut(forward).buckets[id.vertex][id.bucket].knapsack_lower_cost = lower;
             }
         }
-    }
-
-    /// Completion passes rebuild both directional lower-cost tables. Ordinary
-    /// pricing only needs the opposite table for joins and must not be used as
-    /// a substitute: an unreachable forward cell can still inherit a valid
-    /// completion bound from its dominance predecessors.
-    pub fn prepare_full_labels(&mut self, g: &Graph<D>, controls: &Controls) -> Result<()> {
-        self.prepare_full_labels_with_completion(g, controls, None)
-    }
-
-    pub(super) fn prepare_full_labels_with_completion(
-        &mut self,
-        g: &Graph<D>,
-        controls: &Controls,
-        completion: Option<(f64, i32)>,
-    ) -> Result<()> {
-        if let Some(kernel) = g.coupled_kernel() {
-            kernel.validate_for(g)?;
-        }
-        if self.load_completion.take().is_some() {
-            self.half_ready = false;
-            self.full_ready = false;
-        }
-        self.cuts.presence.validate_engine(g.arcs.len())?;
-        self.ensure_reversal_costs(g)?;
-        if self.labels_match_graph(g) {
-            if self.full_ready {
-                return Ok(());
-            }
-            if self.half_ready {
-                return self.continue_after_halfway_with_completion(g, controls, completion);
-            }
-        }
-        if !self.consumption_joins {
-            self.grid.ensure_backward(g)?;
-        }
-        let saved = self.controls.clone();
-        let phase = self.phase;
-        self.controls.bidirectional = !self.consumption_joins;
-        self.controls.bidirectional_mode = 1;
-        self.controls.direction_flags = 3;
-        self.controls.sink_concatenation = false;
-        self.controls.dominance_mode = 0;
-        self.phase = Phase {
-            check_ng: true,
-            jump_arcs: true,
-            labels_per_bucket: i64::MAX,
-        };
-        self.coupled_completion = std::array::from_fn(|_| Default::default());
-        self.half_ready = false;
-        self.full_ready = false;
-        self.last_costs = g.arcs.iter().map(|a| a.reduced_cost).collect();
-        self.last_original_costs = g.arcs.iter().map(|a| a.cost).collect();
-        self.forward
-            .reset(self.grid.forward.buckets.iter().map(Vec::len));
-        self.backward
-            .reset(self.grid.backward.buckets.iter().map(Vec::len));
-        let protected = self.cuts.knapsack.dominance_protected_resources();
-        self.forward.protected_resources.clone_from(&protected);
-        self.backward.protected_resources = protected;
-        let ordinary = !self.has_cuts() && self.branching.resources == 0;
-        let branch_only = !self.has_cuts() && self.branching.resources != 0;
-        self.forward.labels.set_resource_mode(
-            ordinary,
-            branch_only,
-            self.coupled_present || self.cuts.presence.active(),
-        );
-        self.backward.labels.set_resource_mode(
-            ordinary,
-            branch_only,
-            self.coupled_present || self.cuts.presence.active(),
-        );
-        self.statistics = Statistics::default();
-        self.extension_checks.fill(0);
-        self.filter_checks.fill(0);
-        // A fixing completion is not a new pricing call. In particular, retain
-        // the pending border movement for the next actual pricing call.
-        let result = (|| {
-            self.root(g, true)?;
-            if !self.consumption_joins {
-                self.root(g, false)?;
-            }
-            let started = Instant::now();
-            let mut pool = SolutionPool::new(g.vertices.len(), 1, 0);
-            self.run_direction(g, true, controls, started, &mut pool)?;
-            // The backward completion gate reads predecessor-inherited forward
-            // bounds, so publish those before starting the opposite sweep.
-            self.update_unreachable(true);
-            if !self.consumption_joins {
-                self.run_direction_with_completion(
-                    g,
-                    false,
-                    controls,
-                    started,
-                    &mut pool,
-                    completion.map(|(threshold, mode)| (threshold, mode == 2, true)),
-                )?;
-            }
-            if !self.consumption_joins {
-                self.update_unreachable(false);
-            }
-            if self.resource_error.load(Ordering::Relaxed) {
-                return Err(incomplete(
-                    "resource or bucket completion arithmetic failure",
-                ));
-            }
-            self.refresh_coupled_completion(g);
-            self.full_ready = true;
-            Ok(())
-        })();
-        self.controls = saved;
-        self.phase = phase;
-        result
     }
 }

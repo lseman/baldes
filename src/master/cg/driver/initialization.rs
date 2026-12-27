@@ -1,18 +1,20 @@
 //! Initial restricted-master columns, pools, and output state.
 use super::*;
 
+#[derive(Clone, Copy)]
 pub(super) struct InheritedBounds {
     pub active: f64,
     pub numerical: f64,
     pub certified: f64,
 }
 
-pub(super) struct InitialState {
+pub(super) struct MasterState {
     pub loaded: Vec<Option<Column>>,
     pub seen: HashSet<ColumnKey>,
     pub pool: Vec<Column>,
     pub pool_seen: HashSet<ColumnKey>,
     pub out: Output,
+    pub cut_artificials: Vec<(usize, usize)>,
 }
 
 pub(super) fn initialize<M: LpMaster, C: Controller<M>>(
@@ -23,7 +25,7 @@ pub(super) fn initialize<M: LpMaster, C: Controller<M>>(
     artificial_cost: f64,
     warm: &mut Option<WarmStart>,
     bounds: InheritedBounds,
-) -> Result<InitialState> {
+) -> Result<MasterState> {
     let is_resume = warm.is_some();
     let mut loaded: Vec<Option<Column>> = match warm.as_mut() {
         Some(warm) => std::mem::take(&mut warm.columns),
@@ -106,7 +108,11 @@ pub(super) fn initialize<M: LpMaster, C: Controller<M>>(
             out.column_tags.push(-1);
         }
     }
-    Ok(InitialState {
+    let cut_artificials = warm
+        .as_mut()
+        .map_or_else(Vec::new, |w| std::mem::take(&mut w.cut_artificials));
+    Ok(MasterState {
+        cut_artificials,
         loaded,
         seen,
         pool,

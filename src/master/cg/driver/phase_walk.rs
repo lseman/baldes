@@ -23,6 +23,25 @@ impl PhaseWalk {
         self.penalty_updates = 0;
     }
 
+    /// A heuristic phase that already closes the cutoff needs no further penalties.
+    pub(super) fn penalty_due<M: super::LpMaster>(
+        &self,
+        controller: &impl super::Controller<M>,
+        bound: f64,
+        options: &super::Options,
+    ) -> bool {
+        self.penalty_updates < options.max_penalty_updates
+            && !(self.stage > 0
+                && controller.objective_cutoff().is_finite()
+                && bound.is_finite()
+                && super::gap_smaller_than_tolerance(
+                    bound,
+                    controller.objective_cutoff(),
+                    options.gap_absolute,
+                    options.gap_relative,
+                ))
+    }
+
     pub fn advance(&mut self) {
         self.stage -= 1;
         self.bound = -1e12;

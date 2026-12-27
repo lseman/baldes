@@ -244,7 +244,7 @@ impl<const D: usize> Enumeration<D> {
                         }
                         if kernel.has_costs() {
                             let Some((reduced, original)) =
-                                super::directional::coupled_canonical_join(g, state, &root)?
+                                super::join::coupled_canonical_join(g, state, &root)?
                             else {
                                 continue;
                             };
