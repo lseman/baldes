@@ -42,5 +42,5 @@ pub(super) fn fractional_quantity(q: f64) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/master/model/aggregate_quantity_tests.rs"]
+#[path = "../../../../../tests/unit/master/model/aggregate_quantity_tests.rs"]
 mod tests;

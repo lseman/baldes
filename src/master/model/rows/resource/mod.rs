@@ -1,13 +1,16 @@
 //! Shared resource step rows with exact binary-grid additive loads.
-use super::*;
+use crate::master::model::*;
 mod lattice;
-pub(super) mod propagation;
+pub(in crate::master::model) mod propagation;
 mod replay;
 use crate::cuts::knapsack::{ResourceKnapsackCut, RouteLoadKnapsackCut};
-pub(super) use replay::requires_forward;
+pub(in crate::master::model) use replay::requires_forward;
 
 /// Resolve a cut's original resource ID to this solver's physical coordinate.
-pub(super) fn coordinate<const D: usize>(oracle: &Oracle<D>, resource: usize) -> Option<usize> {
+pub(in crate::master::model) fn coordinate<const D: usize>(
+    oracle: &Oracle<D>,
+    resource: usize,
+) -> Option<usize> {
     let mapping = &oracle.solver.knapsack_resource_indices;
     let coordinate = if mapping.is_empty() {
         resource
@@ -27,7 +30,7 @@ pub struct ResourceKnapsackCoefficients {
     pub cut: RouteLoadKnapsackCut,
 }
 
-pub(super) fn entries<const D: usize>(
+pub(in crate::master::model) fn entries<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
 ) -> Result<Vec<(usize, f64)>> {
@@ -44,7 +47,7 @@ pub(super) fn entries<const D: usize>(
     Ok(result)
 }
 
-pub(super) fn validate<const D: usize>(
+pub(in crate::master::model) fn validate<const D: usize>(
     g: &Graph<D>,
     c: &ResourceKnapsackCoefficients,
 ) -> Result<()> {
@@ -92,7 +95,7 @@ impl<const D: usize> NodeSnapshot<D> {
     }
 }
 
-pub(super) fn validate_row<const D: usize>(
+pub(in crate::master::model) fn validate_row<const D: usize>(
     state: &State<D>,
     sense: RowSense,
     coefficients: &[ResourceKnapsackCoefficients],
@@ -110,13 +113,13 @@ pub(super) fn validate_row<const D: usize>(
         if !seen.insert(c.network) {
             return Err(invalid("duplicate resource knapsack network"));
         }
-        super::resource_groups::check_load_rows(state, c.network, c.resource)?;
+        resource_groups::check_load_rows(state, c.network, c.resource)?;
         validate(&oracle.network.graph, c)?;
     }
     Ok(())
 }
 
-pub(super) fn install<const D: usize>(
+pub(in crate::master::model) fn install<const D: usize>(
     state: &mut State<D>,
     shared: usize,
     coefficients: &[ResourceKnapsackCoefficients],

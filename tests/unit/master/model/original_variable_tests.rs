@@ -294,14 +294,16 @@ fn registered_aggregate_projects_eligible_originals_but_keeps_every_child_member
         tree.branching_registry.aggregate_projection["AGG_0"].value(&output, true),
         Some(0.5)
     );
-    assert!(super::super::model_strong::mapped_proposals(&output, &tree)
-        .unwrap()
-        .is_empty());
+    assert!(
+        crate::master::model::model_strong::mapped_proposals(&output, &tree)
+            .unwrap()
+            .is_empty()
+    );
     tree.branching_registry
         .aggregate_admission
         .insert("AGG_0".into(), 0.3);
     tree.branching_registry.strong_branching = Some(Default::default());
-    let proposals = super::super::model_strong::mapped_proposals(&output, &tree).unwrap();
+    let proposals = crate::master::model::model_strong::mapped_proposals(&output, &tree).unwrap();
     assert_eq!(proposals.len(), 1);
     assert!(proposals[0].fresh);
     assert_eq!(proposals[0].value, 0.75);

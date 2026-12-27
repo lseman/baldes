@@ -1,15 +1,15 @@
 //! Distinct aggregate admission and full row activity in registration order.
-use super::{activity_rows, NetworkRoute, OriginalPricingVariable, Output};
+use crate::master::model::{activity_rows, NetworkRoute, OriginalPricingVariable, Output};
 use std::collections::HashMap;
 
 mod bounds;
 mod quantity;
 
-pub(super) fn split_bounds(value: f64) -> Option<(f64, f64)> {
+pub(in crate::master::model) fn split_bounds(value: f64) -> Option<(f64, f64)> {
     bounds::covering_split_bounds(value)
 }
 
-pub(super) fn fractional_distances(value: f64) -> Option<(f64, f64)> {
+pub(in crate::master::model) fn fractional_distances(value: f64) -> Option<(f64, f64)> {
     bounds::fractional_distances(value)
 }
 
@@ -160,5 +160,5 @@ impl AggregateProjection {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/aggregate_projection_tests.rs"]
+#[path = "../../../../../tests/unit/master/model/aggregate_projection_tests.rs"]
 mod tests;

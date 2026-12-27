@@ -1,6 +1,6 @@
 //! Shared rows over deterministic activities and selected paired source values.
-use super::*;
 use crate::graph::coupled::CoupledResource;
+use crate::master::model::*;
 
 /// One coefficient times an intrinsic custom/cumulative activity or selected paired value. Resource is
 /// the original coupled descriptor index, independent of scalar coordinates.
@@ -23,7 +23,7 @@ pub struct AccumulatedActivityEntry {
     pub coefficient: f64,
 }
 
-pub(super) fn paired<const D: usize>(graph: &Graph<D>, resource: usize) -> bool {
+pub(in crate::master::model) fn paired<const D: usize>(graph: &Graph<D>, resource: usize) -> bool {
     matches!(
         graph
             .coupled_kernel()
@@ -35,7 +35,7 @@ pub(super) fn paired<const D: usize>(graph: &Graph<D>, resource: usize) -> bool 
     )
 }
 
-pub(super) fn validate<const D: usize>(
+pub(in crate::master::model) fn validate<const D: usize>(
     g: &Graph<D>,
     c: &AccumulatedActivityCoefficients,
 ) -> Result<()> {
@@ -56,7 +56,7 @@ pub(super) fn validate<const D: usize>(
     Ok(())
 }
 
-pub(super) fn install<const D: usize>(
+pub(in crate::master::model) fn install<const D: usize>(
     state: &mut State<D>,
     row: usize,
     coefficients: &[AccumulatedActivityCoefficients],
@@ -84,7 +84,7 @@ pub(super) fn install<const D: usize>(
     Ok(())
 }
 
-pub(super) fn entries<const D: usize>(
+pub(in crate::master::model) fn entries<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
 ) -> Result<Vec<(usize, f64)>> {
@@ -97,13 +97,13 @@ pub(super) fn entries<const D: usize>(
     }
     Ok(values.into_iter().collect())
 }
-pub(super) fn paired_entries<const D: usize>(
+pub(in crate::master::model) fn paired_entries<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
 ) -> Result<Vec<(usize, f64)>> {
     entries_for(oracle, route, true)
 }
-pub(super) fn deterministic_entries<const D: usize>(
+pub(in crate::master::model) fn deterministic_entries<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
 ) -> Result<Vec<(usize, f64)>> {
@@ -146,7 +146,7 @@ fn entries_for<const D: usize>(
 }
 
 /// Original column activity; selected paired metadata must match recipient replay.
-pub(super) fn column_value<const D: usize>(
+pub(in crate::master::model) fn column_value<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
     arcs: &[usize],
@@ -179,7 +179,7 @@ pub(crate) fn value_on_graph<const D: usize>(
     }
 }
 
-pub(super) fn price<const D: usize>(
+pub(in crate::master::model) fn price<const D: usize>(
     oracle: &mut Oracle<D>,
     duals: &[f64],
     offset: usize,
@@ -204,7 +204,7 @@ pub(super) fn price<const D: usize>(
 
 /// Source singleton proof for a stored row value. A proposal is sufficient to
 /// prove attainment; optimization completeness is required only for a bound.
-pub(super) fn certificate_value<const D: usize>(
+pub(in crate::master::model) fn certificate_value<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
     resource: usize,

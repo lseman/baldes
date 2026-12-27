@@ -1,5 +1,5 @@
 //! Original aggregate activity bounds, independent of generated columns.
-use super::*;
+use crate::master::model::*;
 use crate::master::preprocessing::Bounds;
 
 impl<const D: usize> NodeSnapshot<D> {

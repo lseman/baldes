@@ -1,7 +1,7 @@
 //! Compile original variable associations into the physical pricing model.
 mod reporting;
 
-use super::*;
+use crate::master::model::*;
 use crate::master::preprocessing::Bounds;
 use std::collections::BTreeSet;
 
@@ -531,7 +531,7 @@ impl PricingVariableRegistry {
     }
 
     /// Compile original-variable entries into the branching registry.
-    pub(super) fn compile_branching(
+    pub(in crate::master::model) fn compile_branching(
         &self,
         registry: &mut BranchingRegistry,
         expressions: &[BranchingExpression],
@@ -691,5 +691,5 @@ impl BranchingRegistry {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/original_variable_tests.rs"]
+#[path = "../../../../../tests/unit/master/model/original_variable_tests.rs"]
 mod tests;

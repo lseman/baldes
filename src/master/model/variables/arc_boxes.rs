@@ -1,5 +1,5 @@
 //! Native-style variable boxes, verified as envelopes of the pricing domain.
-use super::*;
+use crate::master::model::*;
 use crate::master::preprocessing::Bounds;
 use std::collections::VecDeque;
 
@@ -27,7 +27,7 @@ pub struct VariableBox {
     pub variables: Vec<ArcVariableBound>,
 }
 
-pub(super) fn prepare<'a, const D: usize>(
+pub(in crate::master::model) fn prepare<'a, const D: usize>(
     definitions: &[VariableBox],
     graphs: impl Iterator<Item = (i32, &'a Graph<D>, &'a [bool])>,
 ) -> Result<HashMap<i32, Vec<Bounds>>> {
@@ -237,5 +237,5 @@ impl WalkProof {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/variable_boxes_tests.rs"]
+#[path = "../../../../tests/unit/master/model/variable_boxes_tests.rs"]
 mod tests;

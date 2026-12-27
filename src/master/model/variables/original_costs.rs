@@ -1,8 +1,8 @@
 //! Original-space cached pricing, independent of raw physical proof costs.
-use super::*;
+use crate::master::model::*;
 
 #[derive(Clone, Debug)]
-pub(super) struct ArcCost {
+pub(in crate::master::model) struct ArcCost {
     pub base: f64,
     pub entries: Vec<(usize, f64)>,
     pub compiled: f64,
@@ -14,14 +14,14 @@ pub(super) struct ArcCost {
 /// compiled model remains authoritative for objectives and proof bounds.
 #[derive(Clone, Debug)]
 pub struct OriginalVariableCosts {
-    pub(super) network: i32,
-    pub(super) variables: Vec<OriginalPricingVariable>,
-    pub(super) arcs: HashMap<i32, ArcCost>,
+    pub(in crate::master::model) network: i32,
+    pub(in crate::master::model) variables: Vec<OriginalPricingVariable>,
+    pub(in crate::master::model) arcs: HashMap<i32, ArcCost>,
 }
 
 impl OriginalVariableCosts {
     #[cfg(any(feature = "multi-time-windows", test))]
-    pub(super) fn copy_arcs(&mut self, copies: impl Iterator<Item = (i32, i32)>) {
+    pub(in crate::master::model) fn copy_arcs(&mut self, copies: impl Iterator<Item = (i32, i32)>) {
         let copies: Vec<_> = copies.collect();
         for &(copy, original) in &copies {
             if let Some(data) = self.arcs.get(&original).cloned() {
@@ -40,7 +40,7 @@ impl OriginalVariableCosts {
 
     /// A changed coefficient prefix is outside this decomposition. Fall back
     /// to ordinary physical caching; appended rows are handled explicitly.
-    pub(super) fn cached<const D: usize>(
+    pub(in crate::master::model) fn cached<const D: usize>(
         &self,
         network: &OracleNetwork<D>,
         index: &HashMap<i32, usize>,
@@ -84,7 +84,10 @@ impl OriginalVariableCosts {
 
 /// Apply the owner-associated paired variable coefficients after raw resource
 /// selection. The raw front program always retains its registered unit charge.
-pub(super) fn route_cost<const D: usize>(oracle: &Oracle<D>, route: &Route) -> Result<f64> {
+pub(in crate::master::model) fn route_cost<const D: usize>(
+    oracle: &Oracle<D>,
+    route: &Route,
+) -> Result<f64> {
     let mut ids = route.arcs.clone();
     ids.sort_unstable();
     let positions = route
@@ -132,7 +135,7 @@ pub(super) fn route_cost<const D: usize>(oracle: &Oracle<D>, route: &Route) -> R
 impl<const D: usize> State<D> {
     /// The paired resource operator ignores its associated variable's reduced
     /// coefficient. Such raw pricing cannot certify the owner objective/rows.
-    pub(super) fn has_unpriced_paired_terms(&self, duals: &[f64]) -> bool {
+    pub(in crate::master::model) fn has_unpriced_paired_terms(&self, duals: &[f64]) -> bool {
         self.universe.is_none()
             && self.oracles.iter().any(|oracle| {
                 if oracle.multiplicity_upper() == 0. {
@@ -176,5 +179,5 @@ impl<const D: usize> State<D> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/original_costs_tests.rs"]
+#[path = "../../../../tests/unit/master/model/original_costs_tests.rs"]
 mod tests;

@@ -53,6 +53,12 @@ the next candidate, even within a [SIMD batch](simd.md).
 
 ## Master solving and enumeration
 
+The [model module](../../src/master/model/mod.rs) exports the row and variable
+types used by callers. [Row implementations](../../src/master/model/rows/)
+calculate route coefficients and propagate restrictions. The
+[variable modules](../../src/master/model/variables/) handle registration,
+costs, aggregate projections and bounds.
+
 [Model compilation](../../src/master/model/format/compilation.rs) builds the
 pricing graphs from network inputs. [Route fixing](../../src/master/model/lifecycle/routes.rs)
 updates row bounds, objective offsets and multiplicities for both fresh models

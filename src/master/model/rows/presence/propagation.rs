@@ -151,5 +151,5 @@ fn support<const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/master/model/presence_rows/propagation/tests.rs"]
+#[path = "../../../../../tests/unit/master/model/presence_rows/propagation/tests.rs"]
 mod tests;

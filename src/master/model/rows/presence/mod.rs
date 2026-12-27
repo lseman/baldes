@@ -1,6 +1,6 @@
 //! Nonlinear shared rows over sets of original-variable events.
-use super::*;
-pub(super) mod propagation;
+use crate::master::model::*;
+pub(in crate::master::model) mod propagation;
 use crate::cuts::soft_conflicts::{PresencePricing, PresenceRow, PricingInput};
 
 /// Presence coefficient for one pricing subproblem. Event lists are aligned
@@ -12,7 +12,7 @@ pub struct PresenceCoefficients {
     pub arc_events: Vec<Vec<usize>>,
 }
 
-pub(super) fn entries<const D: usize>(
+pub(in crate::master::model) fn entries<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
 ) -> Result<Vec<(usize, f64)>> {
@@ -69,7 +69,7 @@ impl<const D: usize> NodeSnapshot<D> {
 
 /// Install already indexed original-domain presence coefficients. Fresh import
 /// rebuilds use this before fixed-route replay and whole-domain preprocessing.
-pub(super) fn install<const D: usize>(
+pub(in crate::master::model) fn install<const D: usize>(
     state: &mut State<D>,
     shared: usize,
     coefficients: &[PresenceCoefficients],

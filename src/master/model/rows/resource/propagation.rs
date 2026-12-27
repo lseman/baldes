@@ -131,7 +131,7 @@ pub(in crate::master::model) fn zero_arcs<const D: usize>(
                         }
                     }
                 }
-                let (supported_zeros, spent) = super::super::presence_rows::propagation::zero_arcs(
+                let (supported_zeros, spent) = super::super::presence::propagation::zero_arcs(
                     &oracle.network.graph,
                     input,
                     |a| limits[start + a].upper == 0. || zeros.contains(&(start + a)),

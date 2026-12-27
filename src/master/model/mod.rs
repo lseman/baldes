@@ -3,21 +3,49 @@
 //! Arc entries refer to shared rows. Each network also receives its own
 //! multiplicity rows. Additive rows and assignment branches survive node forks.
 //! Complete all-network enumeration can feed an optional HiGHS integer copy.
+
 mod background_ils;
+mod bounds;
+mod clusters;
+mod column_pool;
+mod component;
 mod controller;
-pub use background_ils::BackgroundIlsOptions;
-use controller::ColumnGenerationController;
+mod enumeration;
+mod family_registration;
 mod feasibility;
 mod fixing;
+mod flow_adapter;
+pub mod format;
+mod gap_enumeration;
+pub mod imported;
+mod lifecycle;
+mod model_mapping;
+mod model_strong;
+mod packing;
+pub(super) mod path_counts;
+mod preprocessing_adapter;
 mod pricing;
-pub use crate::master::pricing::NetworkPricingSchedule;
-use crate::master::pricing::Scheduler;
-#[cfg(test)]
-#[path = "../../../tests/unit/master/model/scheduling_tests.rs"]
-mod scheduling_tests;
+mod resource_groups;
+mod retirement;
+mod route_bounds;
+mod rows;
+mod ryan_foster;
+pub mod separation;
+mod set_partitioning;
 mod solve;
+mod synchronization;
+pub(crate) mod tree_adapter;
+mod variables;
+mod warm_start;
+
+use crate::master::pricing::Scheduler;
 use crate::master::{cg, clp::ClpMaster, formulation::Row, RowSense};
 use crate::{graph::Window, incomplete, invalid, pricing::Solver, Graph, Result, Route};
+use controller::ColumnGenerationController;
+use rows::{
+    activity as activity_rows, nonlinear, presence as presence_rows, resource as resource_rows,
+};
+use solve::{run, validate_options};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap, HashSet},
@@ -25,81 +53,54 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-
-mod bounds;
-mod column_pool;
-mod component;
-mod enumeration;
-pub mod format;
-mod gap_enumeration;
-pub mod imported;
-mod warm_start;
+use tree_adapter::{
+    IntegerBoundRounding, ModelTreeOptions, ModelTreeOutput, NetworkBranchDirection,
+    NetworkBranchPriorities, NetworkBranchingPolicy, TreeSearchPolicy,
+};
+use variables::{
+    aggregate_projection, arc_boxes as variable_boxes, grouped_boxes, master as master_variables,
+    original as original_variables, original_costs,
+};
 use warm_start::{RetainedWarmStart, WarmMetadata};
-mod lifecycle;
-mod nonlinear;
-mod presence_rows;
-mod retirement;
+
+pub use crate::master::pricing::NetworkPricingSchedule;
+pub use activity_rows::{AccumulatedActivityCoefficients, AccumulatedActivityEntry};
+pub use aggregate_projection::AggregateProjection;
+pub use background_ils::BackgroundIlsOptions;
+pub use clusters::NetworkClusterBranching;
 pub use component::{
     ComponentBound, ComponentClassBranching, ComponentClassGenerator, ComponentCoordinate,
     ComponentGeneratorCoordinate, ComponentPriorityRule, ComponentSense, ComponentSequence,
     ComponentVariableKind,
 };
-mod resource_groups;
-mod ryan_foster;
-pub use ryan_foster::{RyanFosterBranching, RyanFosterMember};
-mod synchronization;
-pub use synchronization::{SynchronizedService, SynchronizedServiceMember};
-mod activity_rows;
-mod resource_rows;
-pub use activity_rows::{AccumulatedActivityCoefficients, AccumulatedActivityEntry};
-pub use presence_rows::PresenceCoefficients;
-pub use resource_groups::{ResourceGroupCandidate, ResourceGroupMember};
-pub use resource_rows::ResourceKnapsackCoefficients;
-mod flow_adapter;
-mod preprocessing_adapter;
-mod route_bounds;
-pub mod separation;
-mod set_partitioning;
-pub use preprocessing_adapter::{NetworkActivityBounds, PreprocessingOptions, PreprocessingReport};
-pub use separation::{RankOneIncidenceConfig, SeparationOptions};
-mod aggregate_projection;
-mod master_variables;
-mod model_mapping;
-mod original_costs;
-mod original_variables;
-pub use aggregate_projection::AggregateProjection;
-pub use original_costs::OriginalVariableCosts;
-pub use original_variables::{
-    compile_pricing_variables, AggregateVariableBranching, BranchingExpression, BranchingTerm,
-    OriginalColumn, OriginalPricingVariable, PricingVariableRegistry,
-};
-mod grouped_boxes;
-mod variable_boxes;
-pub use grouped_boxes::{GroupedVariableBound, OriginalVariableBound};
-pub use variable_boxes::{ArcVariableBound, VariableBox};
-mod clusters;
-mod packing;
-pub(super) mod path_counts;
-pub use clusters::NetworkClusterBranching;
-pub use packing::{NetworkPackingAssignment, PackingBranching};
-pub use path_counts::PathsPerNetworkBranching;
-mod model_strong;
-mod variables;
 pub use enumeration::{
     CutoffCostBound, CutoffEnumeration, EnumeratedMipOutput, EnumerationOptions, EnumerationReport,
 };
+pub use family_registration::{BranchFamilyRegistration, BranchingRegistration, BranchingRegistry};
+pub use grouped_boxes::{GroupedVariableBound, OriginalVariableBound};
+pub use lifecycle::{Assignment, FixedRoute, NodeSnapshot, RowCoefficients};
 pub use master_variables::MasterVariable;
 pub use model_mapping::{
     BranchSelection, BranchSelectionRule, MappedBranchVariable, MappedNetworkVariable,
 };
 pub use model_strong::{MappedBranchEvaluation, MappedEvaluationKind};
 pub use nonlinear::{RankOneCoefficients, RegisteredCutCoefficients};
-pub(crate) mod tree_adapter;
-pub use lifecycle::{Assignment, FixedRoute, NodeSnapshot, RowCoefficients};
-use tree_adapter::{
-    IntegerBoundRounding, ModelTreeOptions, ModelTreeOutput, NetworkBranchDirection,
-    NetworkBranchPriorities, NetworkBranchingPolicy, TreeSearchPolicy,
+pub use original_costs::OriginalVariableCosts;
+pub use original_variables::{
+    compile_pricing_variables, AggregateVariableBranching, BranchingExpression, BranchingTerm,
+    OriginalColumn, OriginalPricingVariable, PricingVariableRegistry,
 };
+pub use packing::{NetworkPackingAssignment, PackingBranching};
+pub use path_counts::PathsPerNetworkBranching;
+pub use preprocessing_adapter::{NetworkActivityBounds, PreprocessingOptions, PreprocessingReport};
+pub use presence_rows::PresenceCoefficients;
+pub use resource_groups::{ResourceGroupCandidate, ResourceGroupMember};
+pub use resource_rows::ResourceKnapsackCoefficients;
+pub use ryan_foster::{RyanFosterBranching, RyanFosterMember};
+pub use separation::{RankOneIncidenceConfig, SeparationOptions};
+pub use solve::{solve, solve_master, solve_with_master_variables};
+pub use synchronization::{SynchronizedService, SynchronizedServiceMember};
+pub use variable_boxes::{ArcVariableBound, VariableBox};
 
 #[derive(Clone, Debug)]
 pub struct Network<const D: usize = { crate::DEFAULT_RESOURCE_DIMENSIONS }> {
@@ -533,12 +534,10 @@ mod multiplicity_tests;
 #[path = "../../../tests/unit/master/model/sharing_tests.rs"]
 mod sharing_tests;
 
-use solve::{run, validate_options};
-pub use solve::{solve, solve_master, solve_with_master_variables};
-
 #[cfg(test)]
 #[path = "../../../tests/unit/master/model/bounded_walk_tests.rs"]
 mod bounded_walk_tests;
 
-mod family_registration;
-pub use family_registration::{BranchFamilyRegistration, BranchingRegistration, BranchingRegistry};
+#[cfg(test)]
+#[path = "../../../tests/unit/master/model/scheduling_tests.rs"]
+mod scheduling_tests;

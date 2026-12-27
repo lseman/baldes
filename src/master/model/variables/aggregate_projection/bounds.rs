@@ -61,5 +61,5 @@ pub(super) fn fractional_distances(value: f64) -> Option<(f64, f64)> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/master/model/aggregate_bounds_tests.rs"]
+#[path = "../../../../../tests/unit/master/model/aggregate_bounds_tests.rs"]
 mod tests;

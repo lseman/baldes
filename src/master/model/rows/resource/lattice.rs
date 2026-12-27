@@ -65,5 +65,5 @@ pub(super) fn validate<const D: usize>(g: &Graph<D>, r: usize) -> Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/master/model/resource_rows/lattice/tests.rs"]
+#[path = "../../../../../tests/unit/master/model/resource_rows/lattice/tests.rs"]
 mod tests;

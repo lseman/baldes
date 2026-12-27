@@ -1,9 +1,9 @@
 //! Independent shared-master variables with original bounds and coefficients.
-use super::*;
+use crate::master::model::*;
 use crate::master::preprocessing::Bounds;
 mod projected;
-pub(super) mod publish;
-pub(super) use projected::infer as projected_bounds;
+pub(in crate::master::model) mod publish;
+pub(in crate::master::model) use projected::infer as projected_bounds;
 
 /// An original master variable, independent of route generation. Bounds may
 /// be signed, one-sided or free. Infinite endpoints are mathematical domains,
@@ -19,7 +19,7 @@ pub struct MasterVariable {
     pub entries: Vec<(usize, f64)>,
 }
 
-pub(super) fn valid_bounds(bounds: Bounds) -> bool {
+pub(in crate::master::model) fn valid_bounds(bounds: Bounds) -> bool {
     !bounds.lower.is_nan()
         && !bounds.upper.is_nan()
         && bounds.lower != f64::INFINITY
@@ -30,23 +30,23 @@ pub(super) fn valid_bounds(bounds: Bounds) -> bool {
 // Negative metadata tags keep static columns out of generated-route cleanup.
 // -1 remains reserved for artificial variables. Both components are >=0:
 // x = positive - negative. This preserves signed bounds without rounded shifts.
-pub(super) fn decode(tag: i32) -> Option<(usize, f64)> {
+pub(in crate::master::model) fn decode(tag: i32) -> Option<(usize, f64)> {
     (tag <= -2).then(|| {
         let code = (-i64::from(tag) - 2) as usize;
         (code / 2, if code % 2 == 0 { 1. } else { -1. })
     })
 }
-pub(super) fn upper(variable: &MasterVariable, sign: f64) -> f64 {
+pub(in crate::master::model) fn upper(variable: &MasterVariable, sign: f64) -> f64 {
     component_upper(variable.bounds, sign)
 }
-pub(super) fn component_upper(bounds: Bounds, sign: f64) -> f64 {
+pub(in crate::master::model) fn component_upper(bounds: Bounds, sign: f64) -> f64 {
     if sign > 0. {
         bounds.upper.max(0.)
     } else {
         (-bounds.lower).max(0.)
     }
 }
-pub(super) fn coefficients<const D: usize>(
+pub(in crate::master::model) fn coefficients<const D: usize>(
     state: &State<D>,
     tag: i32,
 ) -> Result<Vec<(usize, f64)>> {
@@ -63,7 +63,7 @@ pub(super) fn coefficients<const D: usize>(
         .collect())
 }
 
-pub(super) fn validate<const D: usize>(
+pub(in crate::master::model) fn validate<const D: usize>(
     problem: &Problem<D>,
     variables: &[MasterVariable],
 ) -> Result<()> {
@@ -89,7 +89,7 @@ pub(super) fn validate<const D: usize>(
     Ok(())
 }
 
-pub(super) fn install<const D: usize>(
+pub(in crate::master::model) fn install<const D: usize>(
     problem: &mut Problem<D>,
     variables: &mut [MasterVariable],
 ) -> Result<()> {
@@ -110,7 +110,7 @@ pub(super) fn install<const D: usize>(
     Ok(())
 }
 
-pub(super) fn load<const D: usize>(
+pub(in crate::master::model) fn load<const D: usize>(
     master: &mut ClpMaster,
     state: &State<D>,
 ) -> Result<Vec<cg::Column>> {
@@ -143,7 +143,7 @@ pub(super) fn load<const D: usize>(
     Ok(columns)
 }
 
-pub(super) fn correction<const D: usize>(
+pub(in crate::master::model) fn correction<const D: usize>(
     state: &State<D>,
     duals: &[f64],
 ) -> Option<(f64, Vec<(usize, f64)>)> {
@@ -204,7 +204,7 @@ pub(super) fn correction<const D: usize>(
     Some((correction, gradient))
 }
 
-pub(super) fn reduced_cost_nonnegative(
+pub(in crate::master::model) fn reduced_cost_nonnegative(
     variable: &MasterVariable,
     sign: f64,
     duals: &[f64],
@@ -243,7 +243,7 @@ impl<const D: usize> NodeSnapshot<D> {
     }
 }
 
-pub(super) fn add_product(
+pub(in crate::master::model) fn add_product(
     sum: &mut crate::master::numerics::ExactSum,
     a: f64,
     b: f64,
@@ -267,7 +267,7 @@ pub(super) fn add_product(
     sum.add(product)
 }
 
-pub(super) fn witness<const D: usize>(
+pub(in crate::master::model) fn witness<const D: usize>(
     state: &State<D>,
     values: &[(i32, f64)],
     rows: &mut [crate::master::numerics::ExactSum],
@@ -298,7 +298,7 @@ pub(super) fn witness<const D: usize>(
 }
 
 impl<const D: usize> NodeSnapshot<D> {
-    pub(super) fn attach_master_coefficients(
+    pub(in crate::master::model) fn attach_master_coefficients(
         &mut self,
         shared: usize,
         coefficients: &[(i32, f64)],
@@ -356,7 +356,7 @@ impl<const D: usize> NodeSnapshot<D> {
         self.fork()?.with_master_row_owned(row, networks, masters)
     }
 
-    pub(super) fn with_master_row_owned(
+    pub(in crate::master::model) fn with_master_row_owned(
         self,
         row: Row,
         networks: &[RowCoefficients],
@@ -413,5 +413,5 @@ impl<const D: usize> NodeSnapshot<D> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/master/model/master_variables/tests.rs"]
+#[path = "../../../../../tests/unit/master/model/master_variables/tests.rs"]
 mod tests;

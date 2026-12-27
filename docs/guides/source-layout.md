@@ -17,6 +17,8 @@ containing that network use the same master framework. See the
 | `src/enumeration/` | Route-domain proofs and bounded path collection |
 | `src/cuts/` | Cut definitions, registration, separation and coefficient replay |
 | `src/master/model/` | Canonical shared rows/networks, registrations, original variables and snapshots |
+| `src/master/model/rows/` | Activity, presence, resource and nonlinear row coefficients and propagation |
+| `src/master/model/variables/` | Original and master variables, costs, projections, bounds and snapshot restrictions |
 | `src/master/model/controller.rs` | Column-generation callbacks, separation handoffs and pricing checkpoints |
 | `src/master/model/pricing.rs` | Network pricing preparation, route collection and bound admission |
 | `src/master/formulation/` | Shared restricted-master construction and dynamic row insertion |
@@ -49,6 +51,10 @@ private model state. Public callers use the existing exports in
 | Initial/cut/branch artificial columns | `master/cg/rows.rs` |
 | Network visitation / admission | `master/pricing/mod.rs`, `master/pricing/scheduling.rs` |
 | Model-to-CG callbacks / pricing checkpoints | `master/model/controller.rs` |
+| Shared row coefficients and replay | `master/model/rows/` |
+| Original variable registration and reporting | `master/model/variables/original/` |
+| Independent master variables | `master/model/variables/master/` |
+| Arc and grouped variable bounds | `master/model/variables/arc_boxes.rs`, `master/model/variables/grouped_boxes/` |
 | Network costs / generated-column collection | `master/model/pricing.rs` |
 | Raw objective pricing / cost cache | `pricing/variable_costs.rs` |
 | Propagation or flow rows | `master/preprocessing/`, including shared `flow/mod.rs` |

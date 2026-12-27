@@ -1,8 +1,8 @@
 //! Verified envelopes for original variables sharing physical arcs.
-use super::*;
+use crate::master::model::*;
 use crate::{core::rounding::add_down, master::preprocessing::Bounds};
 mod admission;
-pub(super) use admission::coupled as coupled_admission;
+pub(in crate::master::model) use admission::coupled as coupled_admission;
 
 /// A bound on one registered original activity, not a new graph restriction.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -24,7 +24,7 @@ pub struct GroupedVariableBound {
 }
 
 #[derive(Clone)]
-pub(super) struct PreparedVariable {
+pub(in crate::master::model) struct PreparedVariable {
     pub arcs: Vec<(usize, f64)>,
     pub accumulated_resource: Option<usize>,
     pub cost: f64,
@@ -32,7 +32,7 @@ pub(super) struct PreparedVariable {
     pub bounds: Bounds,
 }
 #[derive(Clone)]
-pub(super) struct PreparedBox {
+pub(in crate::master::model) struct PreparedBox {
     pub variables: Vec<PreparedVariable>,
     pub caps: Vec<f64>,
 }
@@ -100,7 +100,7 @@ fn walk_range<const D: usize>(
     } else {
         let cap = graph.max_route_arcs().or_else(|| {
             (!graph.has_coupled_resources())
-                .then(|| super::bounds::resource_hop_limit(graph, 1_000_000))
+                .then(|| bounds::resource_hop_limit(graph, 1_000_000))
                 .flatten()
         })?;
         if cap.checked_mul(graph.arcs.len().checked_add(n)?)? > 1_000_000 {
@@ -134,7 +134,7 @@ fn activity_range<const D: usize>(graph: &Graph<D>, resource: usize) -> Option<O
     })
 }
 
-pub(super) fn integral_activity<const D: usize>(
+pub(in crate::master::model) fn integral_activity<const D: usize>(
     graph: &Graph<D>,
     resource: usize,
 ) -> Option<Bounds> {
@@ -302,7 +302,7 @@ fn activity_proof<const D: usize>(
 /// Preserve original coordinates even when the caller supplies no finite box.
 /// The reference's default orthant is usable only after proving that the graph
 /// activity is nonnegative; signed mappings must not silently acquire bounds.
-pub(super) fn prepare_registered<'a, const D: usize>(
+pub(in crate::master::model) fn prepare_registered<'a, const D: usize>(
     definitions: &[GroupedVariableBound],
     originals: &[OriginalVariableCosts],
     rows: usize,
@@ -352,10 +352,10 @@ pub(super) fn prepare_registered<'a, const D: usize>(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/master/model/grouped_activity_box_tests.rs"]
+#[path = "../../../../../tests/unit/master/model/grouped_activity_box_tests.rs"]
 mod activity_tests;
 
-pub(super) fn prepare<'a, const D: usize>(
+pub(in crate::master::model) fn prepare<'a, const D: usize>(
     definitions: &[GroupedVariableBound],
     rows: usize,
     graphs: impl Iterator<Item = (i32, &'a Graph<D>, &'a [bool])>,
@@ -486,7 +486,7 @@ pub(super) fn prepare<'a, const D: usize>(
                     .max_route_arcs()
                     .or_else(|| {
                         (!graph.has_coupled_resources())
-                            .then(|| super::bounds::resource_hop_limit(graph, 1_000_000))
+                            .then(|| bounds::resource_hop_limit(graph, 1_000_000))
                             .flatten()
                     })
                     .filter(|&n| (n as u128) <= 9_007_199_254_740_992)

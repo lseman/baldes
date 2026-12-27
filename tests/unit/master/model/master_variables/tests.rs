@@ -62,10 +62,12 @@ fn adverse_unbounded_static_duals_stay_unknown_while_pricing_can_continue() {
     let row = root.snapshot.state.master_variables[0].entries[0].0;
     duals[root.snapshot.state.shared_offset + row] = 1.;
     assert!(correction(&root.snapshot.state, &duals).is_none());
-    assert!(
-        super::super::bounds::certificate(&root.snapshot.state, &root.snapshot.master, &duals)
-            .is_none()
-    );
+    assert!(crate::master::model::bounds::certificate(
+        &root.snapshot.state,
+        &root.snapshot.master,
+        &duals
+    )
+    .is_none());
     let phase = root.snapshot.state.oracles[0]
         .solver
         .phases

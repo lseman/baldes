@@ -1,10 +1,10 @@
 //! Shared nonlinear rows using registered pricing-kernel coefficients.
-use super::*;
 use crate::cuts::{CutClass, MemoryKind, RankOneCut};
+use crate::master::model::*;
 mod kernels;
-pub(super) mod propagation;
+pub(in crate::master::model) mod propagation;
 mod registered;
-pub(super) use kernels::RowKernels;
+pub(in crate::master::model) use kernels::RowKernels;
 
 /// Existing nonnegative registry coefficient with physical graph support.
 /// Both master replay and labeling use the normalized descriptor.
@@ -14,7 +14,11 @@ pub struct RegisteredCutCoefficients {
     pub cut: RankOneCut,
 }
 
-pub(super) fn arc_upper<const D: usize>(oracle: &Oracle<D>, index: usize, arc: usize) -> f64 {
+pub(in crate::master::model) fn arc_upper<const D: usize>(
+    oracle: &Oracle<D>,
+    index: usize,
+    arc: usize,
+) -> f64 {
     let cut = &oracle.solver.cuts.cuts[index];
     let physical = &oracle.network.graph.arcs[arc];
     f64::from(cut.weights[physical.head] > 0)
@@ -31,16 +35,16 @@ pub struct RankOneCoefficients {
     pub denominator: i32,
 }
 
-pub(super) fn entries<const D: usize>(
+pub(in crate::master::model) fn entries<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
 ) -> Result<Vec<(usize, f64)>> {
     let mut result = deterministic_entries(oracle, route)?;
-    result.extend(super::activity_rows::paired_entries(oracle, route)?);
+    result.extend(super::activity::paired_entries(oracle, route)?);
     Ok(result)
 }
 
-pub(super) fn deterministic_entries<const D: usize>(
+pub(in crate::master::model) fn deterministic_entries<const D: usize>(
     oracle: &Oracle<D>,
     route: &Route,
 ) -> Result<Vec<(usize, f64)>> {
@@ -77,18 +81,18 @@ pub(super) fn deterministic_entries<const D: usize>(
             &physical,
             enumerated,
         )?);
-        let sum = super::accumulate(&mut sums, row, 0, 0);
+        let sum = accumulate(&mut sums, row, 0, 0);
         *sum = sum
             .checked_add(coefficient)
             .filter(|&v| v >= 0 && v <= (1_i64 << 53))
             .ok_or_else(|| invalid("composite nonlinear coefficient overflow"))?;
     }
     let mut result: Vec<_> = sums.into_iter().map(|(r, a)| (r, a as f64)).collect();
-    result.extend(super::resource_rows::entries(oracle, route)?);
-    result.extend(super::presence_rows::entries(oracle, route)?);
-    result.extend(super::resource_groups::entries(oracle, route)?);
-    result.extend(super::ryan_foster::entries(oracle, route)?);
-    result.extend(super::activity_rows::deterministic_entries(oracle, route)?);
+    result.extend(super::resource::entries(oracle, route)?);
+    result.extend(super::presence::entries(oracle, route)?);
+    result.extend(resource_groups::entries(oracle, route)?);
+    result.extend(ryan_foster::entries(oracle, route)?);
+    result.extend(super::activity::deterministic_entries(oracle, route)?);
     Ok(result)
 }
 
@@ -188,7 +192,7 @@ impl<const D: usize> NodeSnapshot<D> {
     }
 }
 
-pub(super) fn install_registered<const D: usize>(
+pub(in crate::master::model) fn install_registered<const D: usize>(
     state: &mut State<D>,
     shared: usize,
     coefficients: &[RegisteredCutCoefficients],
@@ -224,7 +228,7 @@ pub(super) fn install_registered<const D: usize>(
     Ok(())
 }
 
-pub(super) fn refresh_row<const D: usize>(
+pub(in crate::master::model) fn refresh_row<const D: usize>(
     mut node: NodeSnapshot<D>,
     shared: usize,
 ) -> Result<NodeSnapshot<D>> {
@@ -237,7 +241,7 @@ pub(super) fn refresh_row<const D: usize>(
             .find(|o| o.network.id == route.network)
             .unwrap();
         Ok(
-            super::entries(oracle, &route.route, node.state.shared_offset)?
+            crate::master::model::entries(oracle, &route.route, node.state.shared_offset)?
                 .into_iter()
                 .find(|&(r, _)| r == physical)
                 .map_or(0., |(_, a)| a),
